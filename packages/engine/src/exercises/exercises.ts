@@ -817,7 +817,8 @@ async function gradeHarness(stored: StoredExercise, answer: ExerciseAnswer, audi
   }
   const total = verdict.passed + verdict.failed;
   return {
-    score: total ? verdict.passed / total : 0,
+    // exitCode 非 0 时即使断言全过也不计分：否则会出现「未通过 · 100 分」
+    score: run.ok ? (total ? verdict.passed / total : 0) : 0,
     passed,
     automatic: true,
     feedbackSource: "sandbox",

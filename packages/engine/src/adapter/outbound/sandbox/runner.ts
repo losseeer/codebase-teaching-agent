@@ -179,11 +179,17 @@ function launch(command: string, args: string[], context: LaunchContext): Promis
     let stderr = "";
     let truncated = false;
     const take = (channel: "stdout" | "stderr", chunk: Buffer): void => {
-      const room = context.maxOutputBytes - (channel === "stdout" ? stdout.length : stderr.length);
-      if (room <= 0) { truncated = true; return; }
       const text = chunk.toString("utf8");
-      if (text.length > room) { truncated = true; if (channel === "stdout") stdout += text.slice(0, room); else stderr += text.slice(0, room); return; }
-      if (channel === "stdout") stdout += text; else stderr += text;
+      if (channel === "stdout") {
+        const merged = stdout + text;
+        if (merged.length > context.maxOutputBytes) truncated = true;
+        // 结论行在末尾：保留尾部而不是头部，否则判分读不到 TESTS
+        stdout = merged.slice(-context.maxOutputBytes);
+      } else {
+        const merged = stderr + text;
+        if (merged.length > context.maxOutputBytes) truncated = true;
+        stderr = merged.slice(-context.maxOutputBytes);
+      }
     };
     child.stdout?.on("data", (chunk: Buffer) => take("stdout", chunk));
     child.stderr?.on("data", (chunk: Buffer) => take("stderr", chunk));

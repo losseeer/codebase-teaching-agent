@@ -163,6 +163,8 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
   const theme = modules.find((item) => item.id === activeModule);
   /** 参考模式：相关文件进题面，不铺源码卡/弹窗。 */
   const referenceDesign = exercise ? isReferenceUnit(exercise.targetUnitId) : false;
+  // 代码题的参考解要求逐字包含被测源码，露出原文等于发答案；题面展示仍用 referenceDesign
+  const sourceWithheld = exercise ? referenceDesign || exercise.family === "code" : true;
   const needsTheme = exerciseType !== "comprehension" && !theme;
 
   /** 进度：tab 首次可见时读一次，成功清旧错误。 */
@@ -255,11 +257,11 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
   const shownIndex = exercise ? Math.min(anchorIndex, Math.max(0, exercise.anchors.length - 1)) : 0;
   const anchor = exercise?.anchors[shownIndex];
   useEffect(() => {
-    if (!anchor || referenceDesign) { setSource(null); return; }
+    if (!anchor || sourceWithheld) { setSource(null); return; }
     let current = true;
     api.getSource(repositoryId, anchor.path, anchor.line).then((next) => { if (current) setSource(next); }).catch(() => { if (current) setSource(null); });
     return () => { current = false; };
-  }, [anchor?.path, anchor?.line, repositoryId, referenceDesign]);
+  }, [anchor?.path, anchor?.line, repositoryId, sourceWithheld]);
 
   useModalLayer(() => setSourceOpen(false), sourceOpen);
 
@@ -439,7 +441,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
               </div>
               <h2 className="exercise-title">{exercise.title}</h2>
               <div className="exercise-prompt">{promptBody(exercise.prompt, relatedFiles ?? undefined)}</div>
-              {!referenceDesign && exercise.anchors.length ? (
+              {!sourceWithheld && exercise.anchors.length ? (
                 <button type="button" className="btn btn-ghost btn-sm" title={anchor ? `${anchor.path}:${anchor.line}` : "参考源码"} onClick={() => setSourceOpen(true)}>
                   <Icon name="file" size={13} />查看源码
                 </button>
@@ -580,7 +582,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
                     </div>
                     <h2 className="exercise-title">{exercise.title}</h2>
                     <ExercisePrompt key={exercise.id} text={exercise.prompt} related={relatedFiles ?? undefined} />
-                    {!referenceDesign ? (exercise.anchors.length ? sourceCard() : <p className="entry-empty">这道题没有关联的仓库代码。</p>) : null}
+                    {!sourceWithheld ? (exercise.anchors.length ? sourceCard() : <p className="entry-empty">这道题没有关联的仓库代码。</p>) : null}
                   </div>
                 ) : null}
 
@@ -694,7 +696,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
           </div>
         </div>
       </div>
-      {sourceOpen && exercise?.anchors.length && !referenceDesign ? (
+      {sourceOpen && exercise?.anchors.length && !sourceWithheld ? (
         <div className="modal-mask" onClick={() => setSourceOpen(false)}>
           <div className="modal source-modal" role="dialog" aria-modal="true" aria-label="参考源码" onClick={(event) => event.stopPropagation()}>
             <div className="modal-head">

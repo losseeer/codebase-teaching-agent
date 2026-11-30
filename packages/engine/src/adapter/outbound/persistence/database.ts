@@ -93,7 +93,7 @@ export class TutorDatabase {
     if (current.version < 7) {
       const hasState = (this.db.prepare("PRAGMA table_info(chat_session)").all() as { name: string }[]).some((column) => column.name === "state_json");
       if (!hasState) this.db.exec("ALTER TABLE chat_session ADD COLUMN state_json TEXT;");
-      this.db.prepare("UPDATE schema_version SET version = ?").run(schemaVersion);
+      this.db.prepare("UPDATE schema_version SET version = ?").run(7);
     }
     if (current.version < 8) this.db.prepare("UPDATE schema_version SET version = ?").run(8);
     if (current.version < 9) {

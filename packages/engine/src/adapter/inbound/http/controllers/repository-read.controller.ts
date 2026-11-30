@@ -2,6 +2,7 @@ import { REPOSITORY_NOT_MOUNTED } from "../../../../infrastructure/composition-r
 import { MAX_FILE_BYTES } from "../../../../source/read-file.js";
 import { agentSurfaceUseCase } from "../../../../application/use-case/agent-surface.js";
 import { traceHistoryUseCase } from "../../../../application/use-case/trace-history.js";
+import { llmLogPath } from "../../../outbound/llm/call-log.js";
 import { readIndexUseCase, readImportReportUseCase, readRepoLearningRecordUseCase, readPracticeSummaryUseCase, readSourceFileUseCase, type ReadFailure } from "../../../../application/use-case/repository-read.js";
 import type { FastifyReply } from "fastify";
 import type { FastifyInstance } from "fastify";
@@ -34,7 +35,7 @@ export function registerRepositoryReadRoutes(app: FastifyInstance): void {
   });
 
   app.get<{ Params: { repositoryId: string }; Querystring: { limit?: string; threadId?: string; scope?: string } }>("/api/repositories/:repositoryId/trace", async (request, reply) => {
-    const history = traceHistoryUseCase(request.params.repositoryId, request.query.limit, request.query.threadId, request.query.scope);
+    const history = traceHistoryUseCase(request.params.repositoryId, request.query.limit, request.query.threadId, request.query.scope, llmLogPath());
     return history ?? reply.code(404).send({ error: REPOSITORY_NOT_MOUNTED });
   });
 
