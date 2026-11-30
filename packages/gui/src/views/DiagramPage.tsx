@@ -177,9 +177,7 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
 
   /** 换仓：上一仓的欠下位置队列作废。 */
   useEffect(() => {
-    pendingPositions.current.clear();
-    pendingGroups.current.clear();
-    queueOwner.current = null;
+    pendingByDiagram.current.clear();
     window.clearTimeout(geometryTimer.current);
     geometryInFlight.current = false;
     setSaveState("synced");
@@ -212,10 +210,8 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
   }, [repositoryId, visible, railTab, index]);
 
   /* ---------- 几何落盘：去抖 + 在途合并，乐观更新本地那份 ---------- */
-  const pendingPositions = useRef(new Map<string, DiagramPosition>());
-  const pendingGroups = useRef(new Map<string, DiagramPosition>());
-  /** 这批位置属于哪张图；切图前先写给原图。 */
-  const queueOwner = useRef<string | null>(null);
+  /** 待发位置按图分组：跨图拖动时两张图的队列互不合并。 */
+  const pendingByDiagram = useRef(new Map<string, { positions: Map<string, DiagramPosition>; groups: Map<string, DiagramPosition> }>());
   const geometryTimer = useRef(0);
   const geometryInFlight = useRef(false);
   const diagramIdForGeometry = useRef<string | null>(openId);
@@ -229,13 +225,14 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
   }, []);
 
   const sendGeometry = useCallback(async (): Promise<void> => {
-    const diagramId = queueOwner.current;
-    const entries = [...pendingPositions.current.values()];
-    const groupEntries = [...pendingGroups.current.values()];
-    if (!diagramId || (!entries.length && !groupEntries.length) || geometryInFlight.current) return;
-    pendingPositions.current.clear();
-    pendingGroups.current.clear();
-    queueOwner.current = null;
+    if (geometryInFlight.current) return;
+    const head = pendingByDiagram.current.entries().next();
+    if (head.done) return;
+    const [diagramId, queued] = head.value;
+    const entries = [...queued.positions.values()];
+    const groupEntries = [...queued.groups.values()];
+    pendingByDiagram.current.delete(diagramId);
+    if (!entries.length && !groupEntries.length) return;
     geometryInFlight.current = true;
     setSaveState("saving");
     setSaveError("");
@@ -250,7 +247,7 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
       setSaveError(failureText("位置保存失败", reason));
     } finally {
       geometryInFlight.current = false;
-      if (pendingPositions.current.size || pendingGroups.current.size) scheduleGeometry();
+      if (pendingByDiagram.current.size) scheduleGeometry();
     }
   }, [repositoryId, scheduleGeometry]);
   sendNow.current = (): void => { void sendGeometry(); };
@@ -265,11 +262,11 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
   const handleNodeMove = useCallback((commit: DragCommit): void => {
     const diagramId = diagramIdForGeometry.current;
     if (!diagramId) return;
-    if (queueOwner.current && queueOwner.current !== diagramId) flushQueuedGeometry();
     setDiagram((current) => (current ? { ...current, body: commit.body } : current));
-    for (const position of commit.positions) pendingPositions.current.set(position.id, position);
-    for (const group of commit.groups ?? []) pendingGroups.current.set(group.id, group);
-    queueOwner.current = diagramId;
+    const queued = pendingByDiagram.current.get(diagramId) ?? { positions: new Map(), groups: new Map() };
+    for (const position of commit.positions) queued.positions.set(position.id, position);
+    for (const group of commit.groups ?? []) queued.groups.set(group.id, group);
+    pendingByDiagram.current.set(diagramId, queued);
     setSaveState("queued");
     scheduleGeometry();
   }, [scheduleGeometry, flushQueuedGeometry]);
@@ -367,8 +364,7 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
         const { diagram: restored } = await api.restoreDiagram(repositoryId, diagramId, index);
         applyDiagram(restored);
         setSelected(null);
-        pendingPositions.current.clear();
-        pendingGroups.current.clear();
+        pendingByDiagram.current.delete(diagramId);
         setSaveState("synced");
         setFitNonce((value) => value + 1);
         refreshGallery();

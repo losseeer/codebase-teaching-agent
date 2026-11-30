@@ -17,6 +17,9 @@ import type { ScopedChatApi } from "./scopedChatApi";
 /** 三工作区共用的单一状态源。 */
 export function useScopedChat(repositoryId: string): ScopedChatApi {
   const [scope, setScope] = useState<Scope>(loadInitialScope);
+  // 回合收尾时用它确认仓库没换：切仓后旧仓的回复不能落到新仓
+  const repositoryIdRef = useRef(repositoryId);
+  repositoryIdRef.current = repositoryId;
   useEffect(() => {
     try { localStorage.setItem(SCOPE_STORAGE_KEY, scope); } catch { /* 持久化失败不回退 */ }
   }, [scope]);
@@ -57,7 +60,16 @@ const [pendingDiagramOpen, setPendingDiagramOpen] = useState<{ id: string; name:
 const requestOpenDiagram = (diagram: { id: string; name: string }): void => setPendingDiagramOpen(diagram);
 const clearDiagramOpen = (): void => setPendingDiagramOpen(null);
 const [practiceUnit, setPracticeUnit] = useState("");
-useEffect(() => { setScopeRefState(null); setMapScopePaths([]); setMapFile(""); setMapBinding(null); setPracticeUnit(""); setOpenDiagram(null); }, [repositoryId]);
+useEffect(() => {
+  // 切仓先把在途回合停掉：它们在闭包里持有旧仓库，回复会追加到新仓的线程
+  for (const target of ["map", "teaching", "practice"] as const) {
+    const running = activeTurn.current[target];
+    if (!running) continue;
+    running.controller.abort();
+    void api.stopTurn(running.turnId).catch(() => undefined);
+  }
+  setScopeRefState(null); setMapScopePaths([]); setMapFile(""); setMapBinding(null); setPracticeUnit(""); setOpenDiagram(null);
+}, [repositoryId]);
   // 同一条代码问答会话三个名字：库里 chat_session 行 = GUI threadId = 引擎 sessionId。
   const [session, setSession] = useState<TutorSession | null>(null);
   const [settings, setSettingsState] = useState<TutorSettings>(defaultTutorSettings);
@@ -516,6 +528,7 @@ useEffect(() => { setScopeRefState(null); setMapScopePaths([]); setMapFile(""); 
     const message = draftOf("teaching").trim();
     if (!message || sendLock.current.teaching) return;
     sendLock.current.teaching = true;
+    const turnRepository = repositoryId;
     let turn: StreamTurn | undefined;
     let sink: ReturnType<typeof turnSink> | undefined;
     try {
@@ -547,17 +560,18 @@ useEffect(() => { setScopeRefState(null); setMapScopePaths([]); setMapFile(""); 
         if (event.type === "delta") sink!.onDelta(event.delta);
         else if (event.type === "progress") logProgress("teaching", progressText(event.payload));
       }, turn);
+      if (repositoryIdRef.current !== turnRepository) return; // 已切仓，这一轮的回复不属于当前仓库
       setSession(reply.session);
       setSettingsState(reply.session.settings);
       await sink!.settle(reply.message.content, reply.provider);
     } catch (reason) {
-      sink?.fail(reason);
+      if (repositoryIdRef.current === turnRepository) sink?.fail(reason);
     } finally {
       if (turn) endTurn("teaching");
       markSending("teaching", false);
       resetProgress("teaching");
       // 消息落库后再拉一次清单：标题与顺序以引擎为准
-      void refreshThreads("teaching");
+      if (repositoryIdRef.current === turnRepository) void refreshThreads("teaching");
       // settlePendingTurn 也在 try 内：任何异常出口都释放，按钮不会永久锁死
       sendLock.current.teaching = false;
     }
@@ -568,6 +582,7 @@ useEffect(() => { setScopeRefState(null); setMapScopePaths([]); setMapFile(""); 
     const message = (answer ?? draftOf(scope)).trim();
     if (!message || !repositoryId || sendLock.current[scope]) return;
     sendLock.current[scope] = true;
+    const turnRepository = repositoryId;
     let turn: StreamTurn | undefined;
     let sink: ReturnType<typeof turnSink> | undefined;
     try {
@@ -601,6 +616,7 @@ useEffect(() => { setScopeRefState(null); setMapScopePaths([]); setMapFile(""); 
             threadId
           }, onScopedEvent, turn)
         : await api.practiceChat(repositoryId, { content: message, exerciseId: practiceExercise!.id, threadId }, onScopedEvent, turn);
+      if (repositoryIdRef.current !== turnRepository) return; // 已切仓，这一轮的回复不属于当前仓库
       if (reply.interrupted) {
         // 中断轮未落库，补账基准不动
         pushMessage(scope, "agent", interruptText(reply.interrupted.reason), "warn", { retry: message, lines: progressLines.current[scope].map((line) => line.text) });
@@ -610,13 +626,13 @@ useEffect(() => { setScopeRefState(null); setMapScopePaths([]); setMapFile(""); 
         if (scope === "map" && reply.diagram?.id) pushMessage("map", "agent", "", undefined, { card: { diagramId: reply.diagram.id, name: reply.diagram.name || "未命名图" } });
       }
     } catch (reason) {
-      sink?.fail(reason);
+      if (repositoryIdRef.current === turnRepository) sink?.fail(reason);
     } finally {
       typewriter[scope].stop();
       if (turn) endTurn(scope);
       markSending(scope, false);
       resetProgress(scope);
-      void refreshThreads(scope);
+      if (repositoryIdRef.current === turnRepository) void refreshThreads(scope);
       sendLock.current[scope] = false;
     }
   };

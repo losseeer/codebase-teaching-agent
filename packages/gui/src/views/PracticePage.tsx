@@ -278,6 +278,14 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
   const toggle = (id: string): void => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   /** 换主题或题型要清场：旧作答与判分不能留在这一栏。 */
   const clearExercise = (): void => {
+    // 在途出题要真的停掉：否则它会继续跑模型与沙箱自证（费用照付），进度也会挂在新主题上
+    const active = activeGeneration.current;
+    if (active) {
+      activeGeneration.current = null;
+      void api.cancelExerciseGeneration(repositoryId, active.jobId).catch(() => undefined);
+      active.controller.abort();
+      setLoading(false); setGenerating(false); setPendingTheme(""); setGenTrail([]);
+    }
     generationToken.current += 1;
     setAnswering(false); setSourceOpen(false);
     setExercise(null); setResult(null); setText(""); setSelectedIds([]); setAnchorIndex(0);
