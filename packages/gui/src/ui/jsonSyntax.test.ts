@@ -11,20 +11,26 @@ describe("MCP 配置的 JSON 语法检查", () => {
     expect(jsonSyntaxIssue('{"demo":{"command":"node"}}')).toBeUndefined();
   });
 
-  it("尾逗号给出行列", () => {
-    expect(jsonSyntaxIssue('{\n  "a": 1,\n}')).toMatch(/第 3 行第 \d+ 列/);
+  it("尾逗号只报位置，不猜原因", () => {
+    const issue = jsonSyntaxIssue('{\n  "a": 1,\n}');
+    expect(issue).toMatch(/第 3 行第 \d+ 列附近有语法错误/);
+    expect(issue).not.toMatch(/双引号|逗号|冒号/);
   });
 
-  it("缺冒号说明原因", () => {
-    expect(jsonSyntaxIssue('{"a" 1}')).toMatch(/冒号/);
+  it("缺冒号只报位置", () => {
+    expect(jsonSyntaxIssue('{"a" 1}')).toMatch(/第 1 行第 \d+ 列附近有语法错误/);
   });
 
-  it("括号没闭合说明不完整", () => {
-    expect(jsonSyntaxIssue('{"a":1')).toMatch(/不完整/);
+  it("括号没闭合只报位置", () => {
+    expect(jsonSyntaxIssue('{"a":1')).toMatch(/第 1 行第 \d+ 列附近有语法错误/);
   });
 
-  it("多写一个括号会被指出", () => {
-    expect(jsonSyntaxIssue('{"a":1}}')).toMatch(/多余字符/);
+  it("多写一个括号只报位置", () => {
+    expect(jsonSyntaxIssue('{"a":1}}')).toMatch(/第 1 行第 \d+ 列附近有语法错误/);
+  });
+
+  it("提示里带上出错行附近的原文", () => {
+    expect(jsonSyntaxIssue('{\n  "a": 1\n  "b": 2\n}')).toContain('"b": 2');
   });
 
   it("空文本提示先写内容", () => {
