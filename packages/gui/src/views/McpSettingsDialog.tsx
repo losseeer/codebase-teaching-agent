@@ -43,7 +43,9 @@ export function McpSettingsDialog({ onClose }: { onClose: () => void }): ReactEl
       setText(next.text);
       showToast(`已保存：${String(next.servers.length)} 个本地 server`);
     } catch (reason) {
-      setError(failureText("保存 MCP 配置失败", reason));
+      // 校验失败的原因（顶层结构、远程 server、缺 command）是用户能照着改的，必须上屏
+      const detail = reason instanceof Error ? reason.message.trim() : "";
+      setError(detail && detail !== "请求失败" ? `保存 MCP 配置失败：${detail}` : "保存 MCP 配置失败");
       toastFailure("保存失败", reason);
     } finally {
       setBusy(false);
