@@ -486,7 +486,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
                   for (const id of removed) void api.deleteTopic(id).catch((reason: unknown) => showToast(failureText("删除主题失败", reason)));
                 }}
               >
-                {themeHint ? <p className="field-note" title="主题可在配置面板里改名 / 新增 / 删除">{themeHint}</p> : null}
+                {themeHint ? <p className="field-note">{themeHint}</p> : null}
                 {needsTheme ? <p className="field-note warn" title="分析题与设计题按主题挑代码">这个题型要先选一个考察主题。</p> : null}
               </PracticeThemes>
               <PracticeBank entries={bank} activeId={exercise?.id} onOpen={openBank} onStart={startBank} onDelete={setPendingDelete} />

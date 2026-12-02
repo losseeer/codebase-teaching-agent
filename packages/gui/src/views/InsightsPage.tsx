@@ -103,7 +103,7 @@ export function InsightsPage({ workspace }: { workspace: Workspace }): ReactElem
                 ? "读数没拿到，刷新一次再看。"
                 : pricingConfigured
                   ? <>剩余 {usd(cost.remainingBudgetUsd)} · 已用 {Math.round(usedRatio * 100)}%</>
-                  : <>剩余 {usd(cost.remainingBudgetUsd)} 不算上限：没配单价就算不出已花金额。</>}
+                  : <>剩余 {usd(cost.remainingBudgetUsd)}</>}
             </p>
             <label className="field budget-field">
               <span className="lbl">调整月度预算（人民币）</span>
@@ -208,7 +208,7 @@ export function InsightsPage({ workspace }: { workspace: Workspace }): ReactElem
                       ))}
                     </tbody>
                   </table>
-                  <span className="field-note" title="命中档标「未打折」= 只配了输入价，实际通常更低">金额 = 三档之和</span>
+                  <span className="field-note">金额 = 三档之和</span>
                 </section>
               </div>
             </>

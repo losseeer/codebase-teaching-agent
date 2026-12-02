@@ -173,7 +173,7 @@ export function ImportPage({ onImported, workspace, catalog, onSwitchRepository,
         <div className="import-wrap">
           <div className="import-hero">
             <h1>导入一个代码仓库</h1>
-            <p title="分析结果写在仓库内的 .tutor/，随仓库走">选择或输入本机仓库的绝对路径，分析结果只写进仓库内的 <code className="mono">.tutor/</code>。</p>
+            <p>选择或输入本机仓库的绝对路径，分析结果只写进仓库内的 <code className="mono">.tutor/</code>。</p>
           </div>
 
           <div className="card card-pad col gap-4">
