@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactElement } from "react";
 import { api, type McpConfigView } from "../api/client";
 import { failureText, showToast, toastFailure } from "../ui/toast";
 import { useModalLayer } from "../ui/modalLayer";
+import { jsonSyntaxIssue } from "../ui/jsonSyntax";
 
 const TEMPLATE = `{
   "mcpServers": {
@@ -34,7 +35,11 @@ export function McpSettingsDialog({ onClose }: { onClose: () => void }): ReactEl
     return () => { alive = false; };
   }, []);
 
+  // 语法错误在本地就能定位，没必要发一轮请求再让后端回一句「不是合法 JSON」
+  const syntax = jsonSyntaxIssue(text);
+
   const save = async (): Promise<void> => {
+    if (syntax) return;
     setBusy(true);
     setError("");
     try {
@@ -69,7 +74,9 @@ export function McpSettingsDialog({ onClose }: { onClose: () => void }): ReactEl
             onChange={(event) => setText(event.target.value)}
             spellCheck={false}
             aria-label="MCP 配置 JSON"
+            aria-invalid={Boolean(syntax)}
           />
+          {syntax ? <p className="field-note warn" role="status">{syntax}</p> : null}
           {config ? (
             <div className="col gap-2">
               <p className="field-note mono" title={config.path}>存储于 {config.path}</p>
@@ -83,11 +90,11 @@ export function McpSettingsDialog({ onClose }: { onClose: () => void }): ReactEl
               ) : null}
             </div>
           ) : null}
-          {error ? <div className="banner banner-danger"><span className="banner-text">{error}</span></div> : null}
+          {error && !syntax ? <div className="banner banner-danger"><span className="banner-text">{error}</span></div> : null}
         </div>
         <div className="modal-foot">
           <button type="button" className="btn" onClick={onClose}>取消</button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>{busy ? "保存中…" : "校验并保存"}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || Boolean(syntax)} title={syntax ?? undefined} onClick={() => void save()}>{busy ? "保存中…" : "校验并保存"}</button>
         </div>
       </div>
     </div>
