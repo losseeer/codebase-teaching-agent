@@ -13,8 +13,17 @@ vi.mock("node:os", async (importOriginal) => {
 import { publicProfileView, readProfileFile, removeProfile, setActiveProfile, upsertProfile } from "./profiles.js";
 
 describe("LLM 配置文件", () => {
-  beforeAll(() => { home.path = mkdtempSync(join(tmpdir(), "llm-profiles-")); });
-  afterAll(() => { rmSync(home.path, { recursive: true, force: true }); });
+  // tutorDataDir() 在 vitest 下不经过 homedir，单靠 mock 隔离不住；显式指定本用例的文件
+  const saved = process.env.TUTOR_LLM_PROFILES_FILE;
+  beforeAll(() => {
+    home.path = mkdtempSync(join(tmpdir(), "llm-profiles-"));
+    process.env.TUTOR_LLM_PROFILES_FILE = join(home.path, "llm-profiles.json");
+  });
+  afterAll(() => {
+    if (saved === undefined) delete process.env.TUTOR_LLM_PROFILES_FILE;
+    else process.env.TUTOR_LLM_PROFILES_FILE = saved;
+    rmSync(home.path, { recursive: true, force: true });
+  });
 
   it("新建即激活；第二套不抢激活；密钥只出掩码", () => {
     const first = upsertProfile({ name: "主力", provider: "openai-compatible", model: "deepseek-v4-pro", apiKey: "sk-abcdefghijkl" });

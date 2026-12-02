@@ -1,10 +1,9 @@
 /** 用户配置过的 LLM：连接 + 模型 + 单价。与运行时设置同目录落盘，权限 0600。 */
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { traceEngine } from "@codebase-tutor/platform";
+import { traceEngine, tutorDataDir } from "@codebase-tutor/platform";
 
 import { maskSecret, normalizeRate } from "./runtime.js";
 
@@ -30,7 +29,8 @@ const TEXT_FIELDS = ["name", "provider", "model", "baseUrl", "apiKey"] as const;
 const RATE_FIELDS = ["inputUsdPerMillion", "outputUsdPerMillion", "cacheHitUsdPerMillion"] as const;
 
 export function profilesPath(): string {
-  return process.env.TUTOR_LLM_PROFILES_FILE?.trim() || join(homedir(), ".codebase-tutor", "llm-profiles.json");
+  // 与 learner.db / llm-settings 一致：vitest 下落到临时目录，否则单测会覆盖用户真实配置
+  return process.env.TUTOR_LLM_PROFILES_FILE?.trim() || join(tutorDataDir(), "llm-profiles.json");
 }
 
 function blank(name = "新配置"): Omit<LlmProfile, "id"> {
