@@ -44,6 +44,10 @@ export function TutorPage({ workspace, chat: t, visible }: { workspace: Workspac
   /** 每个文件最后一次定位的行：切走会话再切回来时按它恢复锚点，而不是回到第 1 行。 */
   const lastLine = useRef<Map<string, number>>(new Map());
 
+  // chat 是父组件每次渲染新建的对象；放进 useCallback 依赖会让依赖它的 effect 每帧重跑
+  const chatRef = useRef(t);
+  chatRef.current = t;
+
   const loadSource = useCallback(async (path: string, line: number, open: { toast?: boolean; trigger?: "manual" | "auto" | "tab" } = {}): Promise<void> => {
     const seq = ++sourceSeq.current;
     lastLine.current.set(path, line);
@@ -60,12 +64,12 @@ export function TutorPage({ workspace, chat: t, visible }: { workspace: Workspac
         openedPaths.current = nextTabs.map((item) => item.path);
         return nextTabs;
       });
-      t.setScopeRef(`file:${path}`);
+      chatRef.current.setScopeRef(`file:${path}`);
       if (isNewFile) emit(repositoryId, "file_opened", { path, line, trigger: open.trigger ?? "manual" });
       else emit(repositoryId, "line_located", { path, line, trigger: open.trigger ?? "manual" });
       if (open.toast !== false) showToast(`已打开 · ${path}`);
     } catch { showToast(`读不到 · ${path}`); }
-  }, [repositoryId, t]);
+  }, [repositoryId]);
 
   /** 目录也可作教学域。 */
   const openDir = (path: string): void => {
@@ -117,8 +121,13 @@ export function TutorPage({ workspace, chat: t, visible }: { workspace: Workspac
   const isActiveWorkspace = (searchParams.get("workspace") ?? "map") === "teaching";
   const linkedFile = searchParams.get("file") ?? "";
   const linkedLine = Number(searchParams.get("line")) || 1;
+  const appliedLink = useRef("");
   useEffect(() => {
     if (!linkedFile) return;
+    // 只认一次：否则每帧都会把教学域拽回 URL 里的文件，切换会话会被纠偏 effect 弹回
+    const key = `${linkedFile}:${String(linkedLine)}`;
+    if (appliedLink.current === key) return;
+    appliedLink.current = key;
     // loadSource 自己按路径去重标签：已经开着就只是切过去并定位到那一行
     void loadSource(linkedFile, linkedLine, { toast: false, trigger: "manual" });
   }, [linkedFile, linkedLine, loadSource]);
