@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -8,7 +7,7 @@ import type { McpCallAudit } from "@codebase-tutor/domain";
 import type { LlmTool } from "../../../application/port/llm-provider.js";
 import type { ToolDefinition, ToolGroup } from "../../../source/tools/types.js";
 import { toLlmTool } from "../../../source/tools/types.js";
-import { hash } from "@codebase-tutor/platform";
+import { tutorDataDir, hash } from "@codebase-tutor/platform";
 import { maskSecrets } from "@codebase-tutor/domain";
 
 /** MCP 客户端：只把外部 MCP server 的工具接进工具循环，只做读外部这一个方向。默认关闭（没有配置文件就不给外部工具）；外部调用只记 `chars + hash` 不进日志，返回内容进模型前先过密钥筛。 */
@@ -57,7 +56,8 @@ function timeoutMs(): number {
 const RESULT_CHARS = 8_000;
 
 export function mcpConfigFile(): string {
-  return process.env.TUTOR_MCP_SETTINGS_FILE?.trim() || join(homedir(), ".codebase-tutor", "mcp.json");
+  // 与 learner.db / llm-settings 一致：vitest 下落到临时目录，否则单测会读到用户真实配置
+  return process.env.TUTOR_MCP_SETTINGS_FILE?.trim() || join(tutorDataDir(), "mcp.json");
 }
 
 export function readMcpConfigs(file = mcpConfigFile()): { servers: McpServerConfig[]; skipped: { server: string; reason: string }[] } {

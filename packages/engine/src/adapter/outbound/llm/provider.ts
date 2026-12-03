@@ -82,15 +82,29 @@ interface FetchProviderOptions {
   fetchImpl?: typeof fetch;
 }
 
-function tokenUsage(input: { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number; prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number }): LlmUsage | undefined {
+function tokenUsage(input: {
+  prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number;
+  prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number;
+  /** OpenAI 兼容端点把缓存命中放在嵌套字段里；DeepSeek 原生用上面那对小写字段。 */
+  prompt_tokens_details?: { cached_tokens?: number };
+}): LlmUsage | undefined {
   const inputTokens = input.prompt_tokens ?? input.input_tokens;
   const outputTokens = input.completion_tokens ?? input.output_tokens;
   if (typeof inputTokens !== "number" && typeof outputTokens !== "number") return undefined;
+  const total = inputTokens ?? 0;
+  // 两种端点各认一种写法；兼容端点只报命中数，未命中按差额补
+  const nestedHit = input.prompt_tokens_details?.cached_tokens;
+  const hit = typeof input.prompt_cache_hit_tokens === "number"
+    ? input.prompt_cache_hit_tokens
+    : typeof nestedHit === "number" ? nestedHit : undefined;
+  const miss = typeof input.prompt_cache_miss_tokens === "number"
+    ? input.prompt_cache_miss_tokens
+    : hit === undefined ? undefined : Math.max(0, total - hit);
   return {
-    inputTokens: inputTokens ?? 0,
+    inputTokens: total,
     outputTokens: outputTokens ?? 0,
-    promptCacheHitTokens: typeof input.prompt_cache_hit_tokens === "number" ? input.prompt_cache_hit_tokens : undefined,
-    promptCacheMissTokens: typeof input.prompt_cache_miss_tokens === "number" ? input.prompt_cache_miss_tokens : undefined
+    promptCacheHitTokens: hit,
+    promptCacheMissTokens: miss
   };
 }
 

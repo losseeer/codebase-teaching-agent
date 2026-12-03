@@ -359,6 +359,19 @@ describe("ThinkingOverrideLlmProvider + thinking 参数", () => {
     expect(plain.usage?.promptCacheHitTokens).toBeUndefined();
     expect(plain.usage?.promptCacheMissTokens).toBeUndefined();
   });
+
+  it("OpenAI 兼容端点的缓存命中在 prompt_tokens_details.cached_tokens，也要认", async () => {
+    const provider = new OpenAICompatibleProvider({
+      ...OPTIONS,
+      fetchImpl: (async () => jsonResponse({
+        choices: [{ message: { content: "ok" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1200, completion_tokens: 30, prompt_tokens_details: { cached_tokens: 1024 } }
+      })) as typeof fetch
+    });
+    const completion = await provider.complete({ system: "s", user: "u" });
+    // 兼容端点不给未命中数，按 总量 - 命中 补齐
+    expect(completion.usage).toMatchObject({ inputTokens: 1200, promptCacheHitTokens: 1024, promptCacheMissTokens: 176 });
+  });
 });
 
 describe("RetryLlmProvider", () => {

@@ -1,5 +1,6 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeExternalTools, externalToolSurface, mcpConfigFile, readMcpConfigs, resetExternalTools } from "./clients.js";
@@ -38,7 +39,9 @@ describe("读配置", () => {
     expect(readMcpConfigs().servers).toEqual([]);
     expect(await externalToolSurface()).toBeUndefined();
     delete process.env.TUTOR_MCP_SETTINGS_FILE;
-    expect(mcpConfigFile()).toContain(join(".codebase-tutor", "mcp.json"));
+    // 只断言落在 mcp.json：vitest 下目录是临时目录，别绑死到用户家目录
+    expect(mcpConfigFile().endsWith("mcp.json")).toBe(true);
+    expect(mcpConfigFile()).not.toContain(join(homedir(), ".codebase-tutor"));
   });
 
   it("mcpServers 的几种写法各走各的路，被跳过的都留下原因", () => {
