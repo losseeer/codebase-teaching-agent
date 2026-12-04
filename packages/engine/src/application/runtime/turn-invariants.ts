@@ -67,12 +67,11 @@ export interface ScreenedReply {
   text: string;
   /** 隐去的疑似密钥处数；只记数量，不记原文。 */
   secrets: number;
-  samples: string[];
 }
 
 export function screenReply(answer: string): ScreenedReply {
   const secrets = maskSecrets(answer);
-  return { text: secrets.text, secrets: secrets.masked, samples: secrets.masked ? ["密钥形态"] : [] };
+  return { text: secrets.text, secrets: secrets.masked };
 }
 
 /** 过筛后给用户看的说明句。 */

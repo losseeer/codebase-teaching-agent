@@ -91,20 +91,15 @@ function tokenUsage(input: {
   const inputTokens = input.prompt_tokens ?? input.input_tokens;
   const outputTokens = input.completion_tokens ?? input.output_tokens;
   if (typeof inputTokens !== "number" && typeof outputTokens !== "number") return undefined;
-  const total = inputTokens ?? 0;
-  // 两种端点各认一种写法；兼容端点只报命中数，未命中按差额补
+  // 两种端点各认一种写法
   const nestedHit = input.prompt_tokens_details?.cached_tokens;
-  const hit = typeof input.prompt_cache_hit_tokens === "number"
-    ? input.prompt_cache_hit_tokens
-    : typeof nestedHit === "number" ? nestedHit : undefined;
-  const miss = typeof input.prompt_cache_miss_tokens === "number"
-    ? input.prompt_cache_miss_tokens
-    : hit === undefined ? undefined : Math.max(0, total - hit);
   return {
-    inputTokens: total,
+    inputTokens: inputTokens ?? 0,
     outputTokens: outputTokens ?? 0,
-    promptCacheHitTokens: hit,
-    promptCacheMissTokens: miss
+    promptCacheHitTokens: typeof input.prompt_cache_hit_tokens === "number"
+      ? input.prompt_cache_hit_tokens
+      : nestedHit,
+    promptCacheMissTokens: input.prompt_cache_miss_tokens
   };
 }
 

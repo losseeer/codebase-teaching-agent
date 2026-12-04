@@ -75,7 +75,6 @@ describe("screenReply", () => {
     expect(screened.text).toContain("[疑似密钥，已隐去]");
     expect(screened.text).toContain("/Users/devsecczk/.ssh/id_rsa");
     expect(screened.text).not.toContain("sk-abcdefghijklmnop");
-    expect(screened.samples.join(" ")).not.toContain("abcdefghijklmnop");
     expect(screenNotice(screened)).toContain("已被隐去");
   });
 

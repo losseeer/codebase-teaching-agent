@@ -59,8 +59,7 @@ export function recheckTurn(input: {
     failed: verdict.failed.join("、") || null,
     evidence: Object.entries(verdict.evidence).map(([id, text]) => `${id}=${text}`).join(" ｜ ") || null,
     // 过筛只记数量与样例，不记原文。
-    masked_secrets: screened.secrets || null,
-    masked_samples: screened.samples.join("、") || null
+    masked_secrets: screened.secrets || null
   }, input.sessionId);
   const notice = `${screenNotice(screened) ?? ""}${invariantTailNotice(verdict) ?? ""}`;
   return { answer: notice ? `${screened.text}${notice}` : screened.text, failed: verdict.failed };

@@ -369,8 +369,7 @@ describe("ThinkingOverrideLlmProvider + thinking 参数", () => {
       })) as typeof fetch
     });
     const completion = await provider.complete({ system: "s", user: "u" });
-    // 兼容端点不给未命中数，按 总量 - 命中 补齐
-    expect(completion.usage).toMatchObject({ inputTokens: 1200, promptCacheHitTokens: 1024, promptCacheMissTokens: 176 });
+    expect(completion.usage).toMatchObject({ inputTokens: 1200, promptCacheHitTokens: 1024 });
   });
 });
 

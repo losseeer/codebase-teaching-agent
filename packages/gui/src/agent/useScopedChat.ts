@@ -36,9 +36,6 @@ const [liveAsk, setLiveAsk] = useState<Record<Scope, string | null>>({ map: null
 /** 教学域：`file:<path>` 或 `dir:<path>`。 */
 const [scopeRef, setScopeRefState] = useState<string | null>(null);
 const setScopeRef = (ref: string | null): void => setScopeRefState(ref);
-// 同步镜像：switchThread 要拿它跟目标会话的 scopeRef 比较
-const scopeRefRef = useRef<string | null>(scopeRef);
-scopeRefRef.current = scopeRef;
 const scopeLabel = scopeRef
   ? (scopeRef.startsWith("dir:") ? (scopeRef.slice(4) === "." ? "仓库根目录" : scopeRef.slice(4)) : scopeRef.slice(5).split("/").pop() ?? scopeRef)
   : "";
@@ -363,17 +360,7 @@ useEffect(() => {
     if (!threadId) { setThreads((prev) => ({ ...prev, [scope]: [] })); knownRowCount.current[scope] = 0; if (scope === "teaching") setSession(null); return; }
     void loadThread(scope, threadId);
   };
-  const switchThread = (scope: Scope, threadId: string | null): void => {
-    // 先把教学域同步到目标会话绑定的文件/目录，再切会话。
-    // loadThread 里也有同样的联动，但它在 await 前后两处 setState，中间会有一帧
-    // scopeRef 仍是旧值；纠偏 effect 正好在这一帧看到「会话与选中项不符」，
-    // 把刚选中的会话清掉再切回原会话——用户看到的就是「切换失败、自己弹回去」。
-    if (threadId && scope === "teaching") {
-      const target = chatThreadsRef.current.teaching.find((item) => item.id === threadId);
-      if (target?.scopeRef && target.scopeRef !== scopeRefRef.current) setScopeRefState(target.scopeRef);
-    }
-    setCurrentThread(scope, threadId);
-  };
+  const switchThread = (scope: Scope, threadId: string | null): void => setCurrentThread(scope, threadId);
 
   /** 拉线程清单（引擎为准，倒序）；current 回认未发言的当前会话。 */
   const refreshThreads = async (scope: Scope): Promise<{ threads: ChatThread[]; current: ChatThread | null }> => {
