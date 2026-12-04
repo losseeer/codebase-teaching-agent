@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pickRecent } from "./profile-daemon";
+import { pickRecent } from "./profile-daemon.js";
 
 describe("画像整理的输入取舍", () => {
   it("预算够时全留，且保持时间顺序", () => {
