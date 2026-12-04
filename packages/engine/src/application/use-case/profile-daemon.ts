@@ -6,12 +6,6 @@ import { traceEngine, tutorDataDir } from "@codebase-tutor/platform";
 import { importer, lightLlm, profileStore } from "../../infrastructure/composition-root.js";
 
 const DAY_MS = 86_400_000;
-/** 单次整理最多带多少轮：几个月没跑时不能把全部历史一次塞进上下文。 */
-const MAX_TURNS = 200;
-/** 冷启动回填的上限：画像为空时从最早记录扫起，同样留边界。 */
-const COLD_START_TURNS = 300;
-/** 送进模型的字符上限；从最近的轮次往回取，旧的先舍弃。 */
-const MAX_PROMPT_CHARS = 8_000;
 const META_PATH = process.env.TUTOR_PROFILE_META_FILE?.trim() || join(tutorDataDir(), "profile-meta.json");
 
 function markRun(now: number): void {
@@ -28,23 +22,7 @@ function lastRunAt(): number {
   }
 }
 
-/**
-  从最近的轮次往回取，累计不超过字符预算，返回仍按时间顺序。
-  从旧往新截会把最近的话挤掉，这里反过来取。
-*/
-export function pickRecent(questions: readonly string[], maxChars: number): string[] {
-  const picked: string[] = [];
-  let chars = 0;
-  for (let index = questions.length - 1; index >= 0; index -= 1) {
-    const question = questions[index];
-    if (chars + question.length > maxChars) break;
-    picked.unshift(question);
-    chars += question.length;
-  }
-  return picked;
-}
-
-function recentTurns(since: string, limit: number): string[] {
+function recentTurns(since: string): string[] {
   const collected: Array<{ at: string; question: string }> = [];
   for (const entry of importer.catalog()) {
     const path = join(entry.repositoryPath, ".tutor", "journal.jsonl");
@@ -60,10 +38,9 @@ function recentTurns(since: string, limit: number): string[] {
       }
     }
   }
-  // 跨仓库合并后按时间取最近的一批：旧轮次的价值不如新轮次
+  // 跨仓库合并后按时间排序；不截断——超上下文就让调用显式失败，别静默丢历史
   collected.sort((left, right) => left.at.localeCompare(right.at));
-  const picked = pickRecent(collected.map((item) => item.question), MAX_PROMPT_CHARS);
-  return picked.slice(-limit);
+  return collected.map((item) => item.question);
 }
 
 export async function runProfileDaemon(force = false): Promise<void> {
@@ -73,7 +50,7 @@ export async function runProfileDaemon(force = false): Promise<void> {
   const coldStart = !profileStore.profileForPrompt();
   // 起点取「上次整理」，不再写死 24 小时：隔了几天不跑也不会漏掉中间那段对话
   const since = coldStart ? new Date(0).toISOString() : new Date(lastRunAt() || now - DAY_MS).toISOString();
-  const turns = recentTurns(since, coldStart ? COLD_START_TURNS : MAX_TURNS);
+  const turns = recentTurns(since);
   if (!turns.length) {
     markRun(now);
     return;

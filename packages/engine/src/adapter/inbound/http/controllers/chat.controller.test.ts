@@ -338,24 +338,24 @@ describe("练习答疑工作区（SSE）", () => {
 });
 
 describe("出字前的本地过筛", () => {
-  it("疑似密钥与仓库外路径在 reply、chat_message、turn_text 三处都已隐去", async () => {
+  it("疑似密钥在 reply、chat_message、turn_text 三处都已隐去；仓库外路径保留", async () => {
     fx.scripted = ["凭据写在 sk-abcdefghijklmnop1234 这里，本机路径 /Users/someone/.ssh/id_rsa 也提一下。你觉得该先看哪一处？"];
     const threadId = await fx.newThread("map", "过筛线程");
     const response = await mapChat({ content: "这段配置安全吗？", threadId });
     expect(response.statusCode).toBe(200);
     const reply = (response.json() as { reply: string }).reply;
     expect(reply).toContain("[疑似密钥，已隐去]");
-    expect(reply).toContain("[仓库外路径，已隐去]");
     // 改写过的正文要显式标注
     expect(reply).toContain("已被隐去");
     expect(reply).not.toContain("sk-abcdefghijklmnop");
-    expect(reply).not.toContain("someone");
+    // 仓库外路径不再隐去
+    expect(reply).toContain("/Users/someone/.ssh/id_rsa");
     expect(fx.assistantMessage(threadId).content).toContain("[疑似密钥，已隐去]");
     const text = fx.lastEvent("turn_text");
     expect(text.payload.answer).not.toContain("sk-abcdefghijklmnop");
     const invariant = fx.lastEvent("turn_invariant");
     expect(invariant.payload.masked_secrets).toBe(1);
-    expect(invariant.payload.masked_paths).toBe(1);
+    expect(invariant.payload).not.toHaveProperty("masked_paths");
   });
 });
 

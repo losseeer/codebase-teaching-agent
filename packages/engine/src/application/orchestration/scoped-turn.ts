@@ -60,7 +60,6 @@ export function recheckTurn(input: {
     evidence: Object.entries(verdict.evidence).map(([id, text]) => `${id}=${text}`).join(" ｜ ") || null,
     // 过筛只记数量与样例，不记原文。
     masked_secrets: screened.secrets || null,
-    masked_paths: screened.paths || null,
     masked_samples: screened.samples.join("、") || null
   }, input.sessionId);
   const notice = `${screenNotice(screened) ?? ""}${invariantTailNotice(verdict) ?? ""}`;

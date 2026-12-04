@@ -62,38 +62,23 @@ export interface TeachTurn {
 
 export type InvariantId = "reference-grounding" | "anchor-binding";
 
-/** 出字前的本地过筛：隐去疑似密钥与仓库外绝对路径。 */
+/** 出字前的本地过筛：只隐去疑似密钥；仓库外路径原样保留。 */
 export interface ScreenedReply {
   text: string;
-  /** 各隐去了几处；只记数量与首个样例，不记原文。 */
+  /** 隐去的疑似密钥处数；只记数量，不记原文。 */
   secrets: number;
-  paths: number;
   samples: string[];
 }
 
-/** 匹配仓库外的绝对路径。 */
-const OUTSIDE_PATH = /(?:[A-Za-z]:\\|\/?(?:etc|var|usr|private|home|root|Users)\/|~\/|\.\.[/\\])[^\s`"'，。；)）]*\b/g;
-
-const MASK_PATH = "[仓库外路径，已隐去]";
-
 export function screenReply(answer: string): ScreenedReply {
   const secrets = maskSecrets(answer);
-  let paths = 0;
-  const samples: string[] = [];
-  if (secrets.masked) samples.push("密钥形态");
-  const text = secrets.text.replaceAll(OUTSIDE_PATH, (match) => {
-    paths += 1;
-    if (samples.length < 3) samples.push(`${match.slice(0, 24)}…`);
-    return MASK_PATH;
-  });
-  return { text, secrets: secrets.masked, paths, samples };
+  return { text: secrets.text, secrets: secrets.masked, samples: secrets.masked ? ["密钥形态"] : [] };
 }
 
 /** 过筛后给用户看的说明句。 */
 export function screenNotice(screened: ScreenedReply): string | undefined {
-  if (!screened.secrets && !screened.paths) return undefined;
-  const parts = [screened.secrets ? `${screened.secrets} 处疑似密钥` : "", screened.paths ? `${screened.paths} 处仓库外路径` : ""].filter(Boolean);
-  return `\n\n⚠️ 本轮回复中的 ${parts.join(" 与 ")} 已被隐去。`;
+  if (!screened.secrets) return undefined;
+  return `\n\n⚠️ 本轮回复中的 ${screened.secrets} 处疑似密钥已被隐去。`;
 }
 
 /** 单回合复检结论。`applicable` 是该回合该判的条目，`failed` 是其中的失守项。 */

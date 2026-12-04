@@ -69,14 +69,12 @@ describe("运行期运行时复检（同样的两条在回合收尾判）", () =
 
 /** 出字前的本地过筛：既不漏筛密钥，也不误改正常讲代码的回复。 */
 describe("screenReply", () => {
-  it("隐去密钥形态与仓库外绝对路径，并只记数量与样例", () => {
+  it("只隐去密钥形态；仓库外路径原样保留", () => {
     const screened = screenReply("配置里的 sk-abcdefghijklmnop1234 就是凭据；它读的是 /Users/devsecczk/.ssh/id_rsa 那份文件。");
     expect(screened.secrets).toBe(1);
-    expect(screened.paths).toBe(1);
     expect(screened.text).toContain("[疑似密钥，已隐去]");
-    expect(screened.text).toContain("[仓库外路径，已隐去]");
+    expect(screened.text).toContain("/Users/devsecczk/.ssh/id_rsa");
     expect(screened.text).not.toContain("sk-abcdefghijklmnop");
-    expect(screened.text).not.toContain("devsecczk");
     expect(screened.samples.join(" ")).not.toContain("abcdefghijklmnop");
     expect(screenNotice(screened)).toContain("已被隐去");
   });
@@ -86,7 +84,6 @@ describe("screenReply", () => {
     const screened = screenReply(plain);
     expect(screened.text).toBe(plain);
     expect(screened.secrets).toBe(0);
-    expect(screened.paths).toBe(0);
     expect(screenNotice(screened)).toBeUndefined();
   });
 
