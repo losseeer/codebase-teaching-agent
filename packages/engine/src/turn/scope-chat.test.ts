@@ -67,7 +67,7 @@ describe("mapChat", () => {
       provider,
     });
     expect(result.reply).toContain("基于上下文");
-    expect(result.provider).toBe("fake-provider");
+    expect(result.provider).toBe("fake:model");
     expect(result.usage?.inputTokens).toBe(10);
     const user = calls[0].user;
     expect(user).toContain("项目结构全景");

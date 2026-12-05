@@ -319,7 +319,7 @@ export async function respondWithProvider(session: TutorSession, scope: ScopeRef
   return {
     session: { ...session, messages: [...session.messages, userMessage, assistant] },
     assistant,
-    provider: provider.name,
+    provider: provider.modelVersion,
     conversation: conversationAudit,
     ...(outcome.resumedFromRound === undefined ? {} : { resumedFromRound: outcome.resumedFromRound }),
     ...(outcome.stoppedBy === undefined ? {} : { stoppedBy: outcome.stoppedBy }),
@@ -391,7 +391,7 @@ export async function mapChat(input: { repoPath: string; analysis: RepositoryAna
   const reply = flagTruncatedReply(result.completion.text, result.completion.finishReason === "length") || "（模型未返回内容，请重试。）";
   return {
     reply,
-    provider: provider.name,
+    provider: provider.modelVersion,
     usage: result.usage,
     toolRounds: result.rounds,
     ...(result.fileReads.length ? { fileReads: result.fileReads } : {}),

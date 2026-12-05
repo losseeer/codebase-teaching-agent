@@ -44,7 +44,7 @@ describe("provider-backed code Q&A turn", () => {
     const provider: LlmProvider = { name: "fake", modelVersion: "fake-v1", complete: async (input) => { prompt = `${input.system}\n${input.user}`; return { text: "入口先读配置，再看它把什么交给下一步。", usage: { inputTokens: 20, outputTokens: 7 } }; } };
     const result = await respondWithProvider(createSession("repo", scope.ref), scope, "这段先跑哪一步？", provider, { sampleCompleteness: 1, hintDepth: 2, mastered: true, transition: "fade", reason: "掌握后减少样例。" }, repository, { index });
     expect(result.assistant.content).toBe("入口先读配置，再看它把什么交给下一步。");
-    expect(result.provider).toBe("fake");
+    expect(result.provider).toBe("fake-v1");
     expect(result.usage).toEqual({ inputTokens: 20, outputTokens: 7 });
     expect(result.session.messages.map((message) => message.role)).toEqual(["user", "assistant"]);
     // 会话形状里没有 stage / fallbackCount 这类回合状态字段
@@ -58,7 +58,7 @@ describe("provider-backed code Q&A turn", () => {
     expect(prompt).not.toContain("本轮动作");
 
     const second = await respondWithProvider(result.session, scope, "那配置从哪来？", provider, undefined, repository, { index });
-    expect(second.provider).toBe("fake");
+    expect(second.provider).toBe("fake-v1");
     expect(prompt).toContain("学习者: 这段先跑哪一步？");
     expect(prompt).toContain("导师: 入口先读配置，再看它把什么交给下一步。");
     expect(prompt).toContain("学习者本轮输入：那配置从哪来？");
