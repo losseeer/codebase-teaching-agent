@@ -176,8 +176,6 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
   );
 }
 
-/** 步数太少时不画缩略条：一排碎块没有信息量。 */
-const MIN_TIMELINE_STEPS = 6;
 const TIMELINE_ROWS: { kind: TraceStep["kind"]; label: string }[] = [
   { kind: "turn", label: "回合" },
   { kind: "model", label: "模型" },
@@ -186,7 +184,6 @@ const TIMELINE_ROWS: { kind: TraceStep["kind"]; label: string }[] = [
 
 /** 三行缩略时间条：按时间跨度把一步画成一段，用来看等模型与跑工具各自的分布。 */
 function Timeline({ run }: { run: TraceRun }): ReactElement | null {
-  if (run.steps.length < MIN_TIMELINE_STEPS) return null;
   const at = (step: TraceStep): number => new Date(step.at).getTime();
   // 一步的 at 是结束时刻，ms 是耗时；画条要从开始时刻起算，否则整段会往后错位。
   const begin = (step: TraceStep): number => at(step) - (step.ms ?? 0);
@@ -194,17 +191,22 @@ function Timeline({ run }: { run: TraceRun }): ReactElement | null {
   const end = Math.max(...run.steps.map(at));
   const span = end - start;
   if (!Number.isFinite(span) || span <= 0) return null;
+  const rows: Record<TraceStep["kind"], TraceStep[]> = { turn: [], model: [], tool: [] };
+  for (const step of run.steps) rows[step.kind].push(step);
   return (
     <div className="trace-timeline" aria-label="时间概览">
       {TIMELINE_ROWS.map((row) => (
         <div key={row.kind} className={`trace-timeline-row ${row.kind}`}>
           <span className="trace-timeline-label">{row.label}</span>
           <span className="trace-timeline-track">
-            {run.steps.filter((step) => step.kind === row.kind).map((step) => {
-              const left = Math.max(0, Math.min(99, ((begin(step) - start) / span) * 100));
-              const width = Math.min(100 - left, Math.max(((step.ms ?? 0) / span) * 100, 1));
-              return <span key={step.stepId ?? `${step.kind}-${step.seq}`} className={`trace-timeline-block${step.status === "error" ? " error" : ""}`} style={{ left: `${left}%`, width: `${width}%` }} title={step.label} />;
-            })}
+            {row.kind === "turn"
+              // 回合覆盖整段跨度：journal 回放里只有起止两点，按 ms 画会缩成一个点
+              ? <span className="trace-timeline-block" style={{ left: "0%", width: "100%" }} title={rows.turn[0]?.label} />
+              : rows[row.kind].map((step) => {
+                const left = Math.max(0, Math.min(99, ((begin(step) - start) / span) * 100));
+                const width = Math.min(100 - left, Math.max(((step.ms ?? 0) / span) * 100, 1));
+                return <span key={step.stepId ?? `${step.kind}-${step.seq}`} className={`trace-timeline-block${step.status === "error" ? " error" : ""}`} style={{ left: `${left}%`, width: `${width}%` }} title={step.label} />;
+              })}
           </span>
         </div>
       ))}

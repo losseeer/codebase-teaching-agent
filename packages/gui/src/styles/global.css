@@ -662,7 +662,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .trace-timeline-row { display: flex; align-items: center; gap: 8px; height: 10px; }
 .trace-timeline-label { width: 2.4em; flex: none; font-size: var(--fs-11); color: var(--ink-3); }
 .trace-timeline-track { position: relative; flex: 1; height: 7px; border-radius: 999px; background: var(--border); overflow: hidden; }
-.trace-timeline-block { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--brand-600); }
+.trace-timeline-block { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 2px; background: var(--brand-600); }
 .trace-timeline-row.turn .trace-timeline-block { background: var(--info-ink); }
 .trace-timeline-row.tool .trace-timeline-block { background: var(--warn-ink); }
 .trace-timeline-block.error { background: var(--danger); }
