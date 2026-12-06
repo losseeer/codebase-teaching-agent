@@ -13,7 +13,10 @@ const TEXT_EXT = /\.(md|txt|json)$/i;
 export interface SkillItem {
   name: string;
   description: string;
+  /** 出厂包里存在同名技能。 */
   bundled: boolean;
+  /** 同名但内容与出厂版不同；`.bak-*` 不算技能内容。 */
+  modified: boolean;
   files: string[];
 }
 export type SkillResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -31,6 +34,14 @@ function skillDir(name: string): string {
   return dir;
 }
 
+/** 同名技能的正文是否与出厂一致：路径集合与每个文件的哈希都要对得上。 */
+function sameAsBundled(bundledDir: string, userDir: string): boolean {
+  const expected = skillsFs.skillContentHashes(bundledDir);
+  const actual = skillsFs.skillContentHashes(userDir);
+  if (Object.keys(expected).length !== Object.keys(actual).length) return false;
+  return Object.entries(expected).every(([path, digest]) => actual[path] === digest);
+}
+
 export function listSkillsUseCase(): SkillItem[] {
   const root = userRoot();
   if (!existsSync(root)) return [];
@@ -38,12 +49,16 @@ export function listSkillsUseCase(): SkillItem[] {
   const bundled = new Set(source && existsSync(source)
     ? readdirSync(source).filter((entry) => statSync(join(source, entry)).isDirectory())
     : []);
-  return skillsFs.listSkills([root]).skills.map((skill) => ({
-    name: skill.name,
-    description: skill.description,
-    bundled: bundled.has(skill.name),
-    files: skillsFs.listSkillFiles(skill.name, [root])
-  }));
+  return skillsFs.listSkills([root]).skills.map((skill) => {
+    const isBundled = bundled.has(skill.name) && Boolean(source);
+    return {
+      name: skill.name,
+      description: skill.description,
+      bundled: isBundled,
+      modified: isBundled && !sameAsBundled(join(source as string, skill.name), join(root, skill.name)),
+      files: skillsFs.listSkillFiles(skill.name, [root])
+    };
+  });
 }
 
 export function readSkillUseCase(name: string): SkillResult<{ text: string; files: string[] }> {

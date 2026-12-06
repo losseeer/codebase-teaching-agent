@@ -196,7 +196,10 @@ export interface LlmProfilesView {
 export interface SkillItem {
   name: string;
   description: string;
+  /** 出厂包里存在同名技能。 */
   bundled: boolean;
+  /** 同名但内容与出厂版不同。 */
+  modified: boolean;
   files: string[];
 }
 

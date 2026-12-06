@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve, sep } from "node:path";
@@ -6,6 +7,16 @@ import { maskSecrets } from "@codebase-tutor/domain";
 import { legacyStrategyOf } from "../../../exercises/exercise-strategy.js";
 import { listFilesUnder } from "./file-walk.js";
 import { appendVersion, ensureCurrentVersion } from "./skill-versions.js";
+
+/** 技能正文的逐文件哈希：跳过版本目录（listFilesUnder 默认跳）与 .bak 备份。 */
+export function skillContentHashes(dir: string): Record<string, string> {
+  const hashes: Record<string, string> = {};
+  for (const name of listFilesUnder(dir)) {
+    if (name.split("/").some((part) => part.includes(".bak-"))) continue;
+    hashes[name] = createHash("sha256").update(readFileSync(join(dir, name))).digest("hex").slice(0, 16);
+  }
+  return hashes;
+}
 import { DESCRIPTION_MAX, PAYLOAD_CHARS, SKILL_NAME_PATTERN, parseFrontmatter } from "../../../exercises/skill-spec.js";
 
 /** 技能加载：读用户目录 SKILL.md 的 frontmatter，清单进上下文、正文与附属文件按需取；不扫被学习仓。 */

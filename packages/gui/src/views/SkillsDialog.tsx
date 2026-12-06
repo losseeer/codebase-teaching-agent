@@ -95,7 +95,7 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
                   <button key={skill.name} type="button" className={`skills-item${skill.name === active ? " active" : ""}`} onClick={() => select(skill)}>
                     <b>{skill.name}</b>
                     <span className="fs-11 faint">{skill.description || "（无描述）"}</span>
-                    <span className="fs-11 faint">{skill.bundled ? "出厂" : "自定义"}</span>
+                    <span className="fs-11 faint">{!skill.bundled ? "自定义" : skill.modified ? "已修改" : "出厂"}</span>
                   </button>
                 ))}
                 {!skills.length ? <p className="field-note">还没有技能</p> : null}
