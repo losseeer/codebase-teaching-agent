@@ -5,14 +5,17 @@ import { externalToolSurface, mcpConfigFile, readMcpConfigs } from "../../adapte
 import { bundledSkillSource, listSkills, restoreBundledSkills, skillDirectories } from "../../adapter/outbound/integrations/skills.js";
 import { checkSkillSet } from "../../exercises/skill-check.js";
 
-/** 只读能力面的静态读数：技能清单与 MCP 是否配置；不连 server、不发模型。 */
+/** 只读能力面的静态读数：技能清单与 MCP 配置；不连 server、不发模型。 */
 export function staticIntegrationsUseCase() {
   const skills = listSkills();
+  const mcp = readMcpConfigs();
   return {
     skills: skills.skills,
     skillSkipped: skills.skipped,
     skillDirectories: skillDirectories(),
-    mcpConfigured: readMcpConfigs().servers.length > 0
+    mcpConfigured: mcp.servers.length > 0,
+    // 从配置读白名单：不连 server 就能说清「接了哪台、开了哪些工具」
+    mcpServers: mcp.servers.map((server) => ({ name: server.name, allowedTools: server.allowedTools ?? [] }))
   };
 }
 

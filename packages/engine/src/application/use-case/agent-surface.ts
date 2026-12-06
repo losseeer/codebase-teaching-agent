@@ -66,9 +66,13 @@ export function agentSurfaceUseCase(repositoryId: string, rawScope: unknown, raw
     group.tools.map((definition) => toolEntry(definition, group, available.has(definition.name), ctx))
   );
   const externalAvailable = integrations.mcpConfigured && scope !== "practice";
+  // 白名单是配置里的事实：有就列出来，没写就说「全部工具」（未写 ≠ 一个不给）
+  const mcpSummary = integrations.mcpServers
+    .map((server) => `${server.name} · ${server.allowedTools.length ? server.allowedTools.join("、") : "全部工具"}`)
+    .join("；");
   tools.push({
     name: "MCP 工具",
-    description: "调用已配置的 MCP 服务；具体工具取决于所连接的服务。",
+    description: mcpSummary ? `已配置：${mcpSummary}` : "调用已配置的 MCP 服务；具体工具取决于所连接的服务。",
     available: externalAvailable,
     ...(externalAvailable ? { conditional: true, reason: "连接成功后才出现" } : { reason: scope === "practice" ? "练习工作区不开放 MCP 工具" : "没有配置 MCP 服务" }),
     external: true

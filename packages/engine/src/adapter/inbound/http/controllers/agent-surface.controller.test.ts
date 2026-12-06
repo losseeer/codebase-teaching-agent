@@ -32,6 +32,24 @@ async function surface(scope: string, operation?: string): Promise<AgentSurface>
 }
 
 describe("GET /agent-surface 的只读能力面", () => {
+  it("MCP 工具的描述按配置列 server 与白名单，不用等连接", async () => {
+    emptySkills();
+    const file = join(fx.root, "mcp-listed.json");
+    writeFileSync(file, JSON.stringify({
+      mcpServers: {
+        tavily: { command: "npx", args: ["-y", "tavily-mcp"], allowedTools: ["tavily_search"] },
+        docs: { command: "docs-mcp" }
+      }
+    }));
+    process.env.TUTOR_MCP_SETTINGS_FILE = file;
+
+    const view = await surface("teaching");
+    const external = view.tools.find((tool) => tool.name === "MCP 工具");
+    // 未写白名单是「全部工具」，不是「一个都不给」
+    expect(external?.description).toBe("已配置：tavily · tavily_search；docs · 全部工具");
+    expect(external).toMatchObject({ available: true, conditional: true });
+  });
+
   it("按工作区与练习操作给可用性：出题开检索与产物，答疑只剩文件与技能", async () => {
     emptySkills();
     const before = fx.fetchCalls();
