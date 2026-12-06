@@ -67,10 +67,10 @@ export function agentSurfaceUseCase(repositoryId: string, rawScope: unknown, raw
   );
   const externalAvailable = integrations.mcpConfigured && scope !== "practice";
   tools.push({
-    name: "外部工具",
-    description: "调用已配置的外部工具；具体工具取决于所连接的服务。",
+    name: "MCP 工具",
+    description: "调用已配置的 MCP 服务；具体工具取决于所连接的服务。",
     available: externalAvailable,
-    ...(externalAvailable ? { conditional: true, reason: "连接成功后才出现" } : { reason: scope === "practice" ? "练习工作区不开放外部工具" : "没有配置外部工具" }),
+    ...(externalAvailable ? { conditional: true, reason: "连接成功后才出现" } : { reason: scope === "practice" ? "练习工作区不开放 MCP 工具" : "没有配置 MCP 服务" }),
     external: true
   });
   return { scope, ...(operation ? { operation } : {}), directories: integrations.skillDirectories, skills: integrations.skills, skillSkipped: integrations.skillSkipped, tools };

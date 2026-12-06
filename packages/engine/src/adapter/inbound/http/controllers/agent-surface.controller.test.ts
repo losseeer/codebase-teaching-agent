@@ -39,7 +39,7 @@ describe("GET /agent-surface 的只读能力面", () => {
     expect(fx.fetchCalls(), "读侧不发模型").toBe(before);
     expect(map.scope).toBe("map");
     expect(map.operation).toBeUndefined();
-    expect(map.tools.map((tool) => tool.name)).toEqual(["read_file", "search_code", "ask_user", "set_diagram", "read_skill", "query_facts", "外部工具"]);
+    expect(map.tools.map((tool) => tool.name)).toEqual(["read_file", "search_code", "ask_user", "set_diagram", "read_skill", "query_facts", "MCP 工具"]);
     const byName = new Map(map.tools.map((tool) => [tool.name, tool]));
     expect(byName.get("set_diagram")?.available).toBe(true);
     expect(byName.get("query_facts")?.available).toBe(true);
