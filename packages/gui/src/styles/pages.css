@@ -149,7 +149,10 @@ button.dg-name.static { cursor: default; font-weight: 600; color: var(--ink-2); 
   background-size: 24px 24px;
 }
 .dg-edges { position: absolute; left: 0; top: 0; pointer-events: none; }
-.dg-edge { fill: none; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.dg-edge { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+/* 聚焦：悬停或选中的节点，只留它的入边出边，其余压暗——33 条边同时在场时靠这个收敛注意力 */
+.dg-edge.focused { stroke-width: 2.5px; }
+.dg-edge.dimmed { opacity: 0.15; }
 .edge-static { stroke: var(--ok); }
 .edge-code { stroke: var(--info-ink); }
 .edge-inferred { stroke: var(--warn-ink); }

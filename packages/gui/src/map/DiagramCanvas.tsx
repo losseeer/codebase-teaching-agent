@@ -142,6 +142,8 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
   const [dragging, setDragging] = useState<DragState | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 悬停的节点：聚焦它的入边出边，其余压暗。悬停优先于选中，移开即回到选中态。 */
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string[]>([]);
 
   const staleReasons = useMemo(() => {
@@ -385,6 +387,7 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
   /** 同一对节点之间的多条边、以及同一水平带上的多条边，都要各自错开，否则叠成一条。 */
   const edgeLanes = renderedBody ? edgeOffsets(renderedBody) : new Map<string, number>();
   const bandLanes = renderedBody ? sameBandLanes(renderedBody, measured) : new Map<string, number>();
+  const focusId = hoveredId ?? selectedId;
 
   return (
     <div className="map-main">
@@ -452,7 +455,7 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
                 return (
                   <g key={edge.id}>
                     <title>{`${ORIGIN_SHORT[edge.origin]}${edge.downgraded ? " · 依据偏弱" : ""}`}</title>
-                    <path className={`dg-edge edge-${edge.origin}`} d={points.map((point, at) => `${at === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")} markerEnd={`url(#dg-arrow-${edge.origin})`} />
+                    <path className={`dg-edge edge-${edge.origin}${focusId ? (edge.from === focusId || edge.to === focusId ? " focused" : " dimmed") : ""}`} d={points.map((point, at) => `${at === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")} markerEnd={`url(#dg-arrow-${edge.origin})`} />
                   </g>
                 );
               })}
@@ -479,6 +482,8 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
                   className={classes.join(" ")}
                   style={{ left: node.x, top: node.y }}
                   title={stale ?? `${node.label}${sub ? ` · ${sub}` : ""}｜点一下看说明与关联文件`}
+                  onMouseEnter={() => setHoveredId(node.id)}
+                  onMouseLeave={() => setHoveredId((current) => (current === node.id ? null : current))}
                 >
                   <div className="dg-label">{node.label}</div>
                   {sub ? <div className="dg-sub">{sub}</div> : null}
