@@ -156,8 +156,8 @@ button.dg-name.static { cursor: default; font-weight: 600; color: var(--ink-2); 
 .edge-static { stroke: var(--ok); }
 .edge-code { stroke: var(--info-ink); }
 .edge-inferred { stroke: var(--warn-ink); }
-/* marker 里的箭头不能靠 inherit：`context-stroke` 跨浏览器不保（Firefox 有、Safari 没有），照三档各配一份 fill。
-   注意别写成 `path.edge-static`——那条选择器会连画布上的边本身一起选中，把 stroke 抹成 none。 */
+/* 箭头不能靠 `context-stroke` 继承（Firefox 支持、Safari 不支持），按三档各配 fill。
+   选择器不能写 `path.edge-static`：它会连画布上的边一起选中，把 stroke 抹成 none。 */
 marker .edge-static { fill: var(--ok); stroke: none; }
 marker .edge-code { fill: var(--info-ink); stroke: none; }
 marker .edge-inferred { fill: var(--warn-ink); stroke: none; }

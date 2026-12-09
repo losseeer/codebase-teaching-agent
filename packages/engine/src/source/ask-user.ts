@@ -79,7 +79,7 @@ export function parseAsk(argumentsJson: string, allowed: AskFacet[]): { ok: true
     return { ok: false, reason: "ask_user 的参数不是合法 JSON，没法读出问题与选项。" };
   }
   const facet = typeof parsed.facet === "string" ? parsed.facet.trim() : "";
-  if (!allowed.includes(facet as AskFacet)) return { ok: false, reason: `本轮能问的只有 ${allowed.join(" / ")}；「${facet || "没填"}」不是其中的一格。缺意图就别问，直接按最贴近的说法作答并写明你的假设。` };
+  if (!allowed.includes(facet as AskFacet)) return { ok: false, reason: `本轮能问的只有 ${allowed.join(" / ")}；「${facet || "没填"}」不是其中的一格。缺意图时不提问，直接按最贴近的说法作答并写明假设。` };
   const question = typeof parsed.question === "string" ? parsed.question.trim() : "";
   if (!question) return { ok: false, reason: "ask_user 缺 question：要问就得给出那一句。" };
   if (chars(question) > MAX_QUESTION) return { ok: false, reason: `问题 ${chars(question)} 字，超过 ${MAX_QUESTION} 字上限：拆短，或改为直接作答并写明假设。` };

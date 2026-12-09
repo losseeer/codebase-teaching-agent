@@ -133,7 +133,7 @@ describe("prompt 的语言与题面约束", () => {
     expect(referenceSystemPrompt("patch_edit")).toContain("typescript|python|java|go");
   });
 
-  it("三条出题路径都有「说人话」软约束", () => {
+  it("三条出题路径都有表述约束", () => {
     for (const text of [systemPrompt("patch_edit", "typescript"), referenceSystemPrompt("patch_edit")]) {
       expect(text).toContain("只知道题面本身");
       expect(text).toContain("现象式的口号");
