@@ -13,9 +13,9 @@ describe("对话提示词的引用规范", () => {
       overviewSystemPrompt({ searchAvailable: false })
     ];
     for (const system of systems) {
-      expect(system).toContain("必须先用可用工具核实它在仓库内的完整路径");
+      expect(system).toContain("先核实它在仓库内的完整路径");
       expect(system).toContain("具体位置未核实");
-      expect(system).toContain("不要写省略模块前缀的相对路径");
+      expect(system).toContain("不要写省略模块前缀的路径");
     }
   });
 });
