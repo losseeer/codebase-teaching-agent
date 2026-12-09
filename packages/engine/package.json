@@ -39,6 +39,7 @@
     "skills:snapshot": "tsx dev/skill/snapshot.ts"
   },
   "dependencies": {
+    "@adguard/re2-wasm": "^1.3.0",
     "@codebase-tutor/analysis": "workspace:*",
     "@codebase-tutor/contract": "workspace:*",
     "@codebase-tutor/domain": "workspace:*",

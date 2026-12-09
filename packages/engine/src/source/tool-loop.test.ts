@@ -302,7 +302,7 @@ describe("completeWithReadTool 的 search_code 集成", () => {
       { text: "先搜后读的回答。", finishReason: "stop" }
     ]);
     const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 1, search: corpus });
-    expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file", "search_code"]);
+    expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file", "search_code", "grep_code"]);
     const searchResult = calls[1].messages?.find((message) => message.role === "tool");
     expect(searchResult?.content).toContain('search_code "read"');
     expect(searchResult?.content).toContain("read-file.ts");

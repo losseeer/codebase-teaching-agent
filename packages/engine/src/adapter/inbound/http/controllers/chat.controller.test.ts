@@ -60,7 +60,7 @@ description: 测试用做法：先看 llm.log 再决定要不要花钱。
     const threadId = await fx.newThread("map", "没装外部能力");
     const before = fx.sentTools.length;
     await mapChat({ content: "这仓分几层？", threadId });
-    expect(fx.sentTools[before].names).toEqual(["read_file", "search_code", "ask_user", "set_diagram", "query_facts"]);
+    expect(fx.sentTools[before].names).toEqual(["read_file", "search_code", "grep_code", "ask_user", "set_diagram", "query_facts"]);
     expect(fx.sentTools[before].raw, "一行产物都没有时，上下文要直接说没有，别让模型自己试出来").toContain("本仓库还没有静态产物");
   });
 

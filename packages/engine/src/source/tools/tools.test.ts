@@ -62,7 +62,7 @@ describe("注册表的过滤", () => {
   it("检索与静态产物按通道给，不按工作区写死", () => {
     const search = { entries: [] } as unknown as ToolContext["search"];
     const names = INTERNAL_REGISTRY.entries(ctx({ scope: "practice", repoPath: "/tmp/repo", search, facts: { apply: () => "ok" } })).map((entry) => entry.definition.name);
-    expect(names).toEqual(["read_file", "search_code", "query_facts"]);
+    expect(names).toEqual(["read_file", "search_code", "grep_code", "query_facts"]);
   });
 });
 

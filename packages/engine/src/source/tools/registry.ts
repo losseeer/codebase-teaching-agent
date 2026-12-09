@@ -2,6 +2,7 @@ import type { AgentScope } from "@codebase-tutor/contract";
 
 import { READ_FILE_DEFINITION } from "../read-file.js";
 import { SEARCH_CODE_DEFINITION } from "../search-code.js";
+import { GREP_CODE_DEFINITION } from "../grep-code.js";
 import { ASK_USER_DEFINITION } from "../ask-user.js";
 import { READ_SKILL_DEFINITION } from "../skills-tool.js";
 import { SET_DIAGRAM_DEFINITION } from "../../diagram/set-diagram.js";
@@ -16,7 +17,7 @@ export const INTERNAL_GROUPS: ToolGroup[] = [
     summary: "仓库取证：读文件与检索",
     scope: "all",
     available: (ctx) => Boolean(ctx.repoPath),
-    tools: [READ_FILE_DEFINITION, SEARCH_CODE_DEFINITION]
+    tools: [READ_FILE_DEFINITION, SEARCH_CODE_DEFINITION, GREP_CODE_DEFINITION]
   },
   {
     id: "ask",
