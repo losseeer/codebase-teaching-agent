@@ -81,7 +81,7 @@ function sourceExcerpts(repositoryPath: string, paths: string[], budget: number,
   const selected = paths.slice(0, MAX_EXCERPTS);
   if (!selected.length) return "";
   if (budget < BUDGET_MARGIN) {
-    return `源码摘录：超出上下文预算已省略（${selected.join("、")}），需要时用 read_file 查看。`;
+    return `源码摘录：超出上下文预算已省略（${selected.join("、")}），需要时继续读。`;
   }
   const perBlock = Math.min(excerptBlockCap(), Math.floor(budget / selected.length));
   const blocks: string[] = [];
@@ -89,7 +89,7 @@ function sourceExcerpts(repositoryPath: string, paths: string[], budget: number,
     const slice = sliceExcerpt(repositoryPath, { path, line: 1 }, { before: EXCERPT_BEFORE, after: EXCERPT_AFTER, maxSymbolLines: symbolLineCap(), maxChars: perBlock });
     if (!slice) continue;
     const numbered = slice.lines.map((item) => `${item.line}: ${item.text}`).join("\n");
-    const note = slice.truncated ? `\n…（摘录已截断，符号到第 ${slice.symbolEnd ?? slice.to} 行；需要其余部分用 read_file 查看）` : "";
+    const note = slice.truncated ? `\n…（摘录已截断，符号到第 ${slice.symbolEnd ?? slice.to} 行；需要其余部分继续读）` : "";
     egress?.push({ kind: "anchor-excerpt", path: slice.path, from: slice.from, to: slice.to, text: numbered, masked: slice.masked, truncated: slice.truncated || undefined });
     blocks.push(`--- ${slice.path}:${slice.from}-${slice.to} ---\n${numbered}${note}`);
   }

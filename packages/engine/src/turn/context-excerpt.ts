@@ -27,7 +27,7 @@ function excerptForAnchor(repoPath: string, anchor: SourceAnchor, readHint: bool
   egress?.push({ kind: "anchor-excerpt", path: slice.path, from: slice.from, to: slice.to, text: numbered, masked: slice.masked, truncated: slice.truncated || undefined });
   const total = slice.to < slice.totalLines || slice.truncated ? `，共 ${slice.totalLines} 行` : "";
   const symbol = slice.mode === "symbol" && slice.symbolEnd !== undefined && slice.symbolEnd !== slice.to ? `，符号结束于第 ${slice.symbolEnd} 行` : "";
-  const tail = slice.truncated ? `\n…（摘录已截断${readHint ? "，其余部分可用 read_file 查看" : ""}）` : "";
+  const tail = slice.truncated ? `\n…（摘录已截断${readHint ? "，其余部分需要时继续读" : ""}）` : "";
   return `文件 ${slice.path}（第 ${slice.from}-${slice.to} 行${total}${symbol}）：\n${numbered}${tail}`;
 }
 
@@ -39,7 +39,7 @@ function excerptsWithinBudget(repoPath: string, anchors: SourceAnchor[], readHin
     const block = excerptForAnchor(repoPath, anchor, readHint, egress);
     if (!block) continue;
     if (used + block.length > excerptTotalCap()) {
-      const suggest = readHint ? "，需要时可用 read_file 查看" : "";
+      const suggest = readHint ? "，需要时继续读" : "";
       blocks.push(`（${anchor.path} 等其余锚点的摘录超出上下文预算已省略${suggest}。）`);
       break;
     }

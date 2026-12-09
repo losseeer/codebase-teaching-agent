@@ -49,7 +49,7 @@ function scopeSection(analysis: RepositoryAnalysis, search: SearchCorpus | undef
     const meta = entry?.lines === undefined ? "" : `（${entry.lines} 行）`;
     return `- ${file}${meta}${entry?.summary ? `：${entry.summary}` : ""}`;
   });
-  const tail = files.length > MAX_SCOPE_LISTED ? `\n…其余 ${files.length - MAX_SCOPE_LISTED} 个文件未列出，需要时可用 search_code 定位。` : "";
+  const tail = files.length > MAX_SCOPE_LISTED ? `\n…其余 ${files.length - MAX_SCOPE_LISTED} 个文件未列出，需要时按关键词定位。` : "";
   return `当前选中范围：学习者在架构图选中的模块，含 ${files.length} 个已分析文件：\n${lines.join("\n")}${tail}`;
 }
 

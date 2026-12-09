@@ -7,9 +7,9 @@ export interface TeachingPromptInput {
   faded?: FadedState;
   /** 学习快照：有它时替代辅助档位，不注入教学档位。 */
   learnerSnapshot?: string;
-  /** 上下文附带 read_file 时声明其用法与护栏。 */
+  /** 有读文件能力时声明取证策略与读取范围。 */
   readToolAvailable?: boolean;
-  /** 附带 search_code 时声明先搜后读；仅在 readToolAvailable 时有意义。 */
+  /** 有检索能力时声明先定位后读；仅在 readToolAvailable 时有意义。 */
   searchToolAvailable?: boolean;
   /** 跨仓库的用户画像（用户手写的 markdown）。 */
   profile?: string;
@@ -44,12 +44,12 @@ export function teachingSystemPrompt(input: TeachingPromptInput): string {
     ...profileLines(profile),
     ...(readToolAvailable
       ? [
-          "需要确认摘录之外的实现细节时调用 read_file（仓库内相对路径，可用 offset/limit 取行窗口）；",
+          "需要确认摘录之外的实现细节时，继续读仓库内的文件，按行窗口分段取（别一次要全文）；",
           "调用前先看上下文里的「调用关系」与「同文件符号位置」，那里给了跨文件调用方与被调方——相关代码常常不在锚点附近；",
           ...(searchToolAvailable
-            ? ["上下文清单里没有的文件不代表不存在：不确定实现在哪个文件时先用 search_code 按关键词定位（只回文件位置、符号名与一句话职责，不回正文），拿到路径再 read_file，别猜路径盲试；"]
+            ? ["上下文清单里没有的文件不代表不存在：不确定实现在哪个文件时，先按关键词定位（只取文件位置、符号名与一句话职责，不取正文），拿到路径再读正文；别猜路径盲试；"]
             : []),
-          "read_file 只能读仓库内的源码与配置；不要试图读 .env、密钥文件或仓库外路径。"
+          "读取范围仅限仓库内的源码与配置；不要试图读 .env、密钥文件或仓库外路径。"
         ]
       : []),
     "",
@@ -73,7 +73,7 @@ export function teachingSystemPrompt(input: TeachingPromptInput): string {
 }
 
 export interface OverviewPromptInput {
-  /** 附带 search_code 时声明先搜后读。 */
+  /** 有检索能力时声明先定位后读。 */
   searchAvailable?: boolean;
   /** 跨仓库的用户画像（用户手写的 markdown）。 */
   profile?: string;
@@ -93,10 +93,10 @@ export function overviewSystemPrompt(input: OverviewPromptInput): string {
     "【证据边界】",
     ...REFERENCE_RULES,
     "「项目结构全景」是已分析文件的完整清单，「依赖关系」给出导入邻接（一度与二度），「调用关系」给出调用邻接与同文件符号位置——全局性问题优先依据这些回答。",
-    "依据有三个来源，都算数：上下文那几段、`query_facts` 取回的静态产物读数、`read_file` 读到的源码原文。三者都没有的事不要讲成确定。",
-    "只是回答宏观问题就别扩读：上下文够用时不要为了「把细节讲全」去翻文件，也不要凭空推测没读过的代码。但要把图落进画布（`set_diagram`）时，取证是该做的——按清单上那份绘图技能写的步骤去查产物、读该读的文件，在读文件额度用完之前不必先征求同意。",
+    "依据有三个来源，都算数：上下文那几段、取回的静态产物读数、读到的源码原文。三者都没有的事不要讲成确定。",
+    "只是回答宏观问题就别扩读：上下文够用时不要为了「把细节讲全」去翻文件，也不要凭空推测没读过的代码。但要把图落进画布时，取证是该做的——按清单上那份绘图技能写的步骤去查产物、读该读的文件，在读文件额度用完之前不必先征求同意。",
     ...(input.searchAvailable
-      ? ["「项目结构全景」里没列出的文件不代表不存在（大目录会折叠截断）：需要确认某个实现是否存在、在哪个文件时，先用 search_code 按关键词检索（只回文件位置、符号名与一句话职责，不回正文），再判断是否值得 read_file；不要凭记忆猜路径。"]
+      ? ["「项目结构全景」里没列出的文件不代表不存在（大目录会折叠截断）：需要确认某个实现是否存在、在哪个文件时，先按关键词检索（只取文件位置、符号名与一句话职责，不取正文），再判断是否值得读正文；不要凭记忆猜路径。"]
       : []),
     "严格区分事实与推断：事实要能对上上下文，需要引用代码位置时才给出 文件:行；推断要明说「这是推断」。",
     "上下文没有的信息（运行时行为、历史决策、外部系统）直接说不确定，不要编造。",

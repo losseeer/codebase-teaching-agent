@@ -109,7 +109,7 @@ describe("provider-backed code Q&A turn", () => {
     // 轮数按「工具轮」计：一次 read_file 往返算 1 轮（journal 的 loop_round.tool_rounds 就是它）
     expect(result.toolRounds).toBe(1);
     expect(calls[0].tools?.[0]?.name).toBe("read_file");
-    expect(calls[0].system).toContain("read_file 只能读仓库内的源码与配置");
+    expect(calls[0].system).toContain("读取范围仅限仓库内的源码与配置");
     expect(calls[1].messages?.[0].content).toContain("当前教学域: 文件 src/main.ts");
     expect(calls[1].messages?.[0].content).toContain("入口的输入是什么？");
     expect(calls[1].messages?.some((message) => message.role === "tool")).toBe(true);
