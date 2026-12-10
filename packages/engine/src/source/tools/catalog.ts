@@ -34,8 +34,9 @@ function docTokens(entry: ToolIndexEntry): string[] {
   return fields.flatMap(tokensOf);
 }
 
-/** 空查询按原顺序给前 limit 条；有查询时按 BM25 排序，零分的条目不算命中。 */
-function searchEntries(entries: ToolIndexEntry[], query: string, limit: number): ToolIndexEntry[] {
+/** 空查询按原顺序给前 limit 条；有查询时按 BM25 排序，零分的条目不算命中。
+    导出给评测用：`dev/eval/tool-search-run.ts` 与产品共用这一份打分，避免两套实现漂移。 */
+export function searchEntries(entries: ToolIndexEntry[], query: string, limit: number): ToolIndexEntry[] {
   const queryTokens = [...new Set(tokensOf(query))];
   if (!queryTokens.length) return entries.slice(0, limit);
   const docs = entries.map((entry) => {

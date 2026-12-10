@@ -20,6 +20,7 @@
     "dataflow:report": "tsx dev/probe/dataflow-report.ts",
     "setup:native": "node scripts/setup-native-bindings.mjs",
     "eval:quality": "tsx dev/eval/eval-run.ts",
+    "eval:tools": "tsx dev/eval/tool-search-run.ts",
     "eval:judge": "tsx dev/eval/judge-turns.ts",
     "probe:cache": "tsx dev/probe/probe-prefix-cache.ts",
     "llm:profile": "tsx dev/probe/llm-profile.ts",
