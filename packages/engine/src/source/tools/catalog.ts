@@ -1,8 +1,72 @@
-import type { ToolCatalog, ToolDefinition } from "./types.js";
+import { segmentForLookup, themeTokens } from "@codebase-tutor/platform";
 
-/** 按需目录的入口工具：搜索、查看参数、执行。schema 固定。 */
+import type { ToolCatalog, ToolDefinition, ToolIndexEntry } from "./types.js";
+
+/**
+  按需目录的入口工具：搜索、查看参数、执行。schema 固定。
+  搜索用 BM25 打分后取前 K：目录一多，整串子串匹配对「多词查询」几乎必然落空。
+*/
 
 const MAX_LIMIT = 20;
+
+/** BM25：k1 控制词频饱和，b 控制长度归一。 */
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
+/** 名字与分组比摘要更说明「这个工具是干什么的」：靠重复计权，不引第二套打分。 */
+const NAME_WEIGHT = 3;
+const GROUP_WEIGHT = 2;
+const TAG_WEIGHT = 2;
+
+/** 索引侧与查询侧共用一套切词：整串 + 分隔符切分 + 中文二分词，统一小写。 */
+function tokensOf(text: string): string[] {
+  return [...themeTokens(text), ...segmentForLookup(text).split(/\s+/)]
+    .map((token) => token.toLowerCase())
+    .filter((token) => token.length >= 2);
+}
+
+function docTokens(entry: ToolIndexEntry): string[] {
+  const fields = [
+    ...Array<string>(NAME_WEIGHT).fill(entry.name),
+    ...Array<string>(GROUP_WEIGHT).fill(entry.group),
+    ...(entry.tags ?? []).flatMap((tag) => Array<string>(TAG_WEIGHT).fill(tag)),
+    entry.summary
+  ];
+  return fields.flatMap(tokensOf);
+}
+
+/** 空查询按原顺序给前 limit 条；有查询时按 BM25 排序，零分的条目不算命中。 */
+function searchEntries(entries: ToolIndexEntry[], query: string, limit: number): ToolIndexEntry[] {
+  const queryTokens = [...new Set(tokensOf(query))];
+  if (!queryTokens.length) return entries.slice(0, limit);
+  const docs = entries.map((entry) => {
+    const tokens = docTokens(entry);
+    return { entry, tokens, length: tokens.length };
+  });
+  const total = docs.length;
+  const averageLength = docs.reduce((sum, doc) => sum + doc.length, 0) / (total || 1);
+  const frequency = new Map<string, number>();
+  for (const doc of docs) {
+    for (const token of new Set(doc.tokens)) frequency.set(token, (frequency.get(token) ?? 0) + 1);
+  }
+  return docs
+    .map((doc) => {
+      let score = 0;
+      for (const token of queryTokens) {
+        const seen = frequency.get(token) ?? 0;
+        if (!seen) continue;
+        const tf = doc.tokens.filter((value) => value === token).length;
+        if (!tf) continue;
+        const idf = Math.log(1 + (total - seen + 0.5) / (seen + 0.5));
+        const norm = 1 - BM25_B + (BM25_B * doc.length) / (averageLength || 1);
+        score += idf * ((tf * (BM25_K1 + 1)) / (tf + BM25_K1 * norm));
+      }
+      return { entry: doc.entry, score };
+    })
+    .filter((row) => row.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, limit)
+    .map((row) => row.entry);
+}
 
 export const TOOL_SEARCH_DEFINITION: ToolDefinition = {
   name: "tool_search",
@@ -23,9 +87,9 @@ export const TOOL_SEARCH_DEFINITION: ToolDefinition = {
   invoke: (args, ctx) => {
     const catalog = ctx.catalog;
     if (!catalog) return { text: "这一轮没有按需工具。", ok: false };
-    const query = stringArg(args, "query").toLowerCase();
+    const query = stringArg(args, "query");
     const limit = Math.min(MAX_LIMIT, Math.max(1, Number((args as { limit?: unknown } | null)?.limit) || 10));
-    const hits = catalog.entries.filter((entry) => !query || [entry.name, entry.summary, entry.group, ...(entry.tags ?? [])].some((value) => value.toLowerCase().includes(query))).slice(0, limit);
+    const hits = searchEntries(catalog.entries, query, limit);
     if (!hits.length) return { text: `没有匹配「${query}」的按需工具。`, ok: false };
     return { text: hits.map((entry) => `${entry.name}：${entry.summary}（${entry.group}）`).join("\n") };
   }

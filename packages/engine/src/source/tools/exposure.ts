@@ -8,8 +8,9 @@ import { TOOL_CALL_DEFINITION, TOOL_INSPECT_DEFINITION, TOOL_SEARCH_DEFINITION }
 
 /** auto 工具的 schema 总字符预算；超过就转按需。 */
 export const AUTO_SCHEMA_BUDGET = 8_000;
-/** 目录条目不超过这个数就把索引内联进 system，不再强制先调 tool_search。 */
-export const INLINE_INDEX_LIMIT = 24;
+/** 目录条目不超过这个数就把索引内联进 system，不再强制先调 tool_search。
+    取 10：十来条以内全量清单比多一次检索更快，再多就让检索去缩工作集。 */
+export const INLINE_INDEX_LIMIT = 10;
 
 export function exposeTools(registry: ToolRegistryLike, ctx: ToolContext): ToolExposure {
   const entries = registry.entries(ctx);

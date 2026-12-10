@@ -8,10 +8,10 @@ import type { ToolContext, ToolDefinition, ToolGroup } from "./types.js";
 
 /** 暴露、目录与调用：不请求模型，只走注册表与调用器。 */
 
-function tool(name: string, options: { exposure?: ToolDefinition["exposure"]; schemaChars?: number; required?: boolean; spy?: () => void } = {}): ToolDefinition {
+function tool(name: string, options: { exposure?: ToolDefinition["exposure"]; schemaChars?: number; required?: boolean; spy?: () => void; summary?: string } = {}): ToolDefinition {
   return {
     name,
-    summary: `${name} 的用途`,
+    summary: options.summary ?? `${name} 的用途`,
     schema: {
       type: "object",
       properties: {
@@ -147,5 +147,31 @@ describe("调用器", () => {
     expect(hit.outcome.text).toContain("mcp__srv__lookup");
     const miss = await invoker.invoke({ id: "c2", name: "tool_search", argumentsJson: JSON.stringify({ query: "没有这个" }) }, context);
     expect(miss.outcome.ok).toBe(false);
+  });
+
+  it("多词查询不要求整串出现：按词各自命中后排序", async () => {
+    const lookup = tool("mcp__srv__lookup", { exposure: "on-demand" });
+    const filler = Array.from({ length: INLINE_INDEX_LIMIT }, (_, index) => tool(`filler${index}`, { exposure: "on-demand" }));
+    const { invoker, context } = invokerFor([lookup, ...filler], ctx());
+    const hit = await invoker.invoke({ id: "c1", name: "tool_search", argumentsJson: JSON.stringify({ query: "srv lookup tool" }) }, context);
+    expect(hit.outcome.text).toContain("mcp__srv__lookup");
+  });
+
+  it("名字命中排在摘要命中之前，只回前 K 条", async () => {
+    const named = tool("issue_creator", { exposure: "on-demand", summary: "建一个工单" });
+    const described = tool("ticket_draft", { exposure: "on-demand", summary: "起草 issue 草稿" });
+    const filler = Array.from({ length: INLINE_INDEX_LIMIT }, (_, index) => tool(`filler${index}`, { exposure: "on-demand" }));
+    const { invoker, context } = invokerFor([described, named, ...filler], ctx());
+    const out = await invoker.invoke({ id: "c1", name: "tool_search", argumentsJson: JSON.stringify({ query: "issue", limit: 1 }) }, context);
+    expect(out.outcome.text).toContain("issue_creator");
+    expect(out.outcome.text, "limit 只回前 K 条，摘要命中排在其后").not.toContain("ticket_draft");
+  });
+
+  it("中文查询按二分词命中", async () => {
+    const draw = tool("canvas_draw", { exposure: "on-demand", summary: "把架构图画进画布" });
+    const filler = Array.from({ length: INLINE_INDEX_LIMIT }, (_, index) => tool(`filler${index}`, { exposure: "on-demand" }));
+    const { invoker, context } = invokerFor([draw, ...filler], ctx());
+    const out = await invoker.invoke({ id: "c1", name: "tool_search", argumentsJson: JSON.stringify({ query: "画布" }) }, context);
+    expect(out.outcome.text).toContain("canvas_draw");
   });
 });
