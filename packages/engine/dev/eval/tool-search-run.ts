@@ -16,7 +16,7 @@ import { scoreSearchArm, type SearchCase } from "./scorers.js";
 interface ToolCaseDoc {
   server?: string;
   tools: (ToolIndexEntry & { zhKeywords?: string })[];
-  cases: (SearchCase & { note?: string })[];
+  cases: (SearchCase & { note?: string; queryEn?: string })[];
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,6 +44,10 @@ const withZh = (entries: (ToolIndexEntry & { zhKeywords?: string })[]): ToolInde
 const zhTop = (entries: (ToolIndexEntry & { zhKeywords?: string })[], query: string, limit = 5): string[] =>
   bm25Top(withZh(entries), query, limit);
 
+/** 第四臂：把查询侧译成英文（语料不动）。译者看过工具目录，属乐观上界。 */
+const translateTop = (entries: ToolIndexEntry[], item: SearchCase & { queryEn?: string }, limit = 5): string[] =>
+  bm25Top(entries, item.queryEn ?? item.query, limit);
+
 /** 首个命中位置的倒数均值；零命中记 0。 */
 function meanReciprocalRank(cases: SearchCase[], search: (query: string) => string[]): number {
   const ranks = cases
@@ -68,9 +72,10 @@ const emit = (line = ""): void => {
 emit("# 工具检索评测（零 token 确定性判分）");
 emit(`生成时间：${new Date().toISOString()}`);
 emit();
-emit("三臂：**现状** = `tool_search` 的 BM25（名字×3、分组×2、标签×2、摘要×1）；**对照** = 改动前的整串小写子串匹配；**加中文词** = 同一套 BM25，只在语料里给每条工具并上一串中文说法（不改产品代码）。");
+emit("四臂：**现状** = `tool_search` 的 BM25（名字×3、分组×2、标签×2、摘要×1）；**对照** = 改动前的整串小写子串匹配；**加中文词** = 同一套 BM25，只在语料里给每条工具并上一串中文说法；**译成英文** = 同一套 BM25，只把查询侧换成人工英译，语料不动。两臂都看过查询与目录，属乐观上界，只用于臂与臂比较。");
 emit();
-emit("读法：现状与对照的差是这次改动的收益；加中文词与现状的差是「跨语言」这一层的天花板上限——工具描述是英文、查询是中文时，词法检索救不回来，跟排序算法无关。");
+emit("读法：现状与对照的差是这次改动的收益；加中文词与译成英文的差，是「语料侧放关键词」与「查询侧做翻译」两种放法的差——后者解决语言，但不解决用词不一致与词形变化。");
+emit("未覆盖：本数据集没有带代码标识符的查询（如「sl-jump 的 RouteEvictSubscription 怎么注册」）。真实场景里标识符是 idf 最高的 token，而翻译可能把它意译掉，这一项没有测。");
 emit();
 
 for (const { name, doc } of documents) {
@@ -79,12 +84,16 @@ for (const { name, doc } of documents) {
   const nowArm = scoreSearchArm(positive, (query) => bm25Top(doc.tools, query));
   const oldArm = scoreSearchArm(positive, (query) => legacyTop(doc.tools, query));
   const zhArm = scoreSearchArm(positive, (query) => zhTop(doc.tools, query));
+  const translated = positive.map((item) => ({ ...item, query: item.queryEn ?? item.query }));
+  const trArm = scoreSearchArm(translated, (query) => bm25Top(doc.tools, query));
   const nowMrr = meanReciprocalRank(positive, (query) => bm25Top(doc.tools, query));
   const oldMrr = meanReciprocalRank(positive, (query) => legacyTop(doc.tools, query));
   const zhMrr = meanReciprocalRank(positive, (query) => zhTop(doc.tools, query));
+  const trMrr = meanReciprocalRank(translated, (query) => bm25Top(doc.tools, query));
   const nowMiss = nowArm.perCase.filter((item) => !item.hit).length;
   const oldMiss = oldArm.perCase.filter((item) => !item.hit).length;
   const zhMiss = zhArm.perCase.filter((item) => !item.hit).length;
+  const trMiss = trArm.perCase.filter((item) => !item.hit).length;
 
   emit(`## ${name}（server=${doc.server ?? "-"}，工具 ${doc.tools.length} 条，正例 ${positive.length} 条，负例 ${negatives.length} 条）`);
   emit();
@@ -93,15 +102,17 @@ for (const { name, doc } of documents) {
   emit(`| 现状（BM25） | ${percent(nowArm.hitRate.numerator / (nowArm.hitRate.denominator || 1))}（${nowArm.hitRate.numerator}/${nowArm.hitRate.denominator}） | ${nowMrr.toFixed(3)} | ${nowMiss} |`);
   emit(`| 对照（整串匹配） | ${percent(oldArm.hitRate.numerator / (oldArm.hitRate.denominator || 1))}（${oldArm.hitRate.numerator}/${oldArm.hitRate.denominator}） | ${oldMrr.toFixed(3)} | ${oldMiss} |`);
   emit(`| 现状 + 中文关键词 | ${percent(zhArm.hitRate.numerator / (zhArm.hitRate.denominator || 1))}（${zhArm.hitRate.numerator}/${zhArm.hitRate.denominator}） | ${zhMrr.toFixed(3)} | ${zhMiss} |`);
+  emit(`| 查询译成英文（语料不动） | ${percent(trArm.hitRate.numerator / (trArm.hitRate.denominator || 1))}（${trArm.hitRate.numerator}/${trArm.hitRate.denominator}） | ${trMrr.toFixed(3)} | ${trMiss} |`);
   emit();
-  emit("| 用例 | 查询 | 期望 | 现状前 3 | 对照前 3 | 加中文词前 3 |");
-  emit("|---|---|---|---|---|---|");
+  emit("| 用例 | 查询 | 期望 | 现状前 3 | 对照前 3 | 加中文词前 3 | 译成英文前 3 |");
+  emit("|---|---|---|---|---|---|---|");
   for (let index = 0; index < nowArm.perCase.length; index += 1) {
     const now = nowArm.perCase[index]!;
     const old = oldArm.perCase[index]!;
     const zh = zhArm.perCase[index]!;
+    const tr = trArm.perCase[index]!;
     const expected = positive[index]!.goldPaths.map(shortName).join("、");
-    emit(`| ${now.id} | ${positive[index]!.query} | ${expected} | ${now.hit ? "✅" : "❌"} ${topOf(now.top)} | ${old.hit ? "✅" : "❌"} ${topOf(old.top)} | ${zh.hit ? "✅" : "❌"} ${topOf(zh.top)} |`);
+    emit(`| ${now.id} | ${positive[index]!.query} | ${expected} | ${now.hit ? "✅" : "❌"} ${topOf(now.top)} | ${old.hit ? "✅" : "❌"} ${topOf(old.top)} | ${zh.hit ? "✅" : "❌"} ${topOf(zh.top)} | ${tr.hit ? "✅" : "❌"} ${topOf(tr.top)} |`);
   }
   if (negatives.length) {
     emit();
@@ -111,7 +122,8 @@ for (const { name, doc } of documents) {
       const now = bm25Top(doc.tools, item.query);
       const old = legacyTop(doc.tools, item.query);
       const zh = zhTop(doc.tools, item.query);
-      emit(`- \`${item.id}\`「${item.query}」→ 现状 ${topOf(now)}｜对照 ${topOf(old)}｜加中文词 ${topOf(zh)}`);
+      const tr = bm25Top(doc.tools, item.queryEn ?? item.query);
+      emit(`- \`${item.id}\`「${item.query}」→ 现状 ${topOf(now)}｜对照 ${topOf(old)}｜加中文词 ${topOf(zh)}｜译成英文 ${topOf(tr)}`);
     }
   }
   emit();
