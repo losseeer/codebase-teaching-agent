@@ -133,7 +133,7 @@ export function factsQueryTool(db: TutorDatabase, repositoryId: string): FactsTo
   return {
     inventory: (() => {
       const counts = db.facts.coverage(repositoryId);
-      return counts.length ? `静态产物在册：${counts.map((row) => `${row.kind} ${row.files} 文件`).join("、")}。要用结构证据（分支、类型关系、注册绑定）就先调 query_facts，别凭印象说。` : "本仓库还没有静态产物：结构类问题只能靠 read_file 读源码回答，并要说明没做过静态核对。";
+      return counts.length ? `静态产物在册：${counts.map((row) => `${row.kind} ${row.files} 文件`).join("、")}。要用结构证据（分支、类型关系、注册绑定）先查静态产物。` : "本仓库还没有静态产物：结构类问题只能靠读源码回答，并要说明没做过静态核对。";
     })(),
     apply: (argumentsJson: string) => {
       const raw = arg(argumentsJson, "kind");

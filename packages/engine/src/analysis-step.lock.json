@@ -2,7 +2,7 @@
   {
     "layer": "exercise-code-generate",
     "contractVersion": "exercise-v3",
-    "promptDigest": "651c60aa2f40f2c7"
+    "promptDigest": "82d9adc042e43f6c"
   },
   {
     "layer": "exercise-generate",
@@ -12,11 +12,11 @@
   {
     "layer": "summary-slice",
     "contractVersion": "slice-v2",
-    "promptDigest": "5902408ad2dcc36c"
+    "promptDigest": "befb71e044a31507"
   },
   {
     "layer": "summary-slice-comments",
     "contractVersion": "slice-v2c",
-    "promptDigest": "80f03a7eaf4f2d88"
+    "promptDigest": "7121600d60234834"
   }
 ]

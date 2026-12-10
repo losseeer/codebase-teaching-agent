@@ -452,7 +452,7 @@ export const DIAGRAM_TOOL_HELP = [
   "- 动作：draw（给 name 与 body={groups,nodes,edges}）、add_node（给 node）、remove_node（给 target）、add_edge（给 edge）、remove_edge（给 target）、add_group（给 group）、remove_group（给 target）、relabel（给 target 与 label/sub/text）、move（给 target、x、y）。",
   "- 字段：node={id,kind:module|note,label,x,y,sub?,group?,ref?,text?}、edge={id,from,to,origin:static|code,label?,evidence?}、group={id,label,x,y,w,h}。",
   "- kind=module 的节点必须带 ref：file:<仓库内路径>、dir:<仓库内目录>、symbol:<仓库内路径>#<符号名>、group:<id>；分组还要给 files 清单。引擎按索引与依赖图核对，指不到会拒绝。",
-  "- origin 只填 static 或 code；引擎逐条核验，核不到会降为 inferred 并写明原因。不要自行填写 inferred 或 downgraded。",
+  "- origin 只填 static 或 code；引擎逐条核验，核不到会降为 inferred 并写明原因。",
   "- diagram 省略时使用本仓库唯一的一张图；图元 id 取上下文中的画布现场。",
   "- 位置由用户决定：除非用户明确要求，不移动已有节点。"
 ].join("\n");

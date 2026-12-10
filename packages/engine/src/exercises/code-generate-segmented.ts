@@ -94,13 +94,13 @@ const promptStageRules = (primaryLanguage?: string): string[] => [
   "- 各语言的测试形状（你选哪个语言就按哪个写，后面的代码段与测试段会各自遵守）：",
   ...(Object.keys(TEST_CONTRACT) as ExerciseLanguage[]).map((language) => `  ${language}：${TEST_CONTRACT[language]}`),
   '严格输出 JSON（不要任何其他文字）：{"ok":true,"language":"<仓库的主语言，见上方约束>","title":"≤40字","prompt":"≤800字题面","defect":"<缺陷的一句话说明，仅留档>","targets":["<要改或要写的文件>"]}',
-  "- `targets` 必须是**仓库内的真实相对路径**（带目录，例如 `sl-admin/src/main/java/com/x/BoundedWorkerPool.java`），而且必须是你这一趟用 `read_file` **成功读到过**的文件；只写裸文件名（`BoundedWorkerPool.java`）会让下一段读不到文件。",
+  "- `targets` 必须是**仓库内的真实相对路径**（带目录，例如 `sl-admin/src/main/java/com/x/BoundedWorkerPool.java`），且是这一趟**成功读到过**的文件；只写裸文件名（`BoundedWorkerPool.java`）下一段会读不到。",
   '或拒绝：{"ok":false,"reason":"<面向学习者的一句话：这个主题为什么出不了代码题>"}'
 ];
 
 const codeStageRules = (language: string): string[] => [
   "这一段只出**给定件与参考解**两份文件，不要写测试，也不要写题面。",
-  "目标文件的现状自己用 `read_file` 读，不要凭空编接口：这一段允许你检索仓库。",
+  "目标文件的现状读正文确认，不凭印象编接口：这一段允许检索仓库。",
   `严格输出 JSON（不要任何其他文字）：{"given":[{"path":"target.${FILE_EXT[language] ?? "ts"}","contents":"<下发给学习者的整份文件源码>"}],"solution":[{"path":"target.${FILE_EXT[language] ?? "ts"}","contents":"<应当全过的那一份>"}],"anchors":[{"path":"<你真正读过、并取用了实现的文件>","line":起始行,"endLine":结束行,"why":"取用了什么，≤30字"}]}`,
   "anchors 最多 3 条，只填真正取材过的文件；一处都没参考就填空数组。产品靠它显示「相关文件」。",
   "两份文件的 **path 集合必须完全一致**；contents 是整份文件源码，不是片段。",
@@ -398,7 +398,7 @@ export async function generateCodeExerciseSegmented(input: {
         targetFiles: targetSnapshots(input.repositoryPath, plan.targets),
         // 段 1 真正读成功过的路径，供 targets 写歪时回退。
         readPaths: planOut.fileReads.filter((read) => !read.denied && !read.error).map((read) => read.path).slice(0, 8),
-        note: "targetFiles 是目标文件当前的全文，直接用；接口、函数名、导入路径都要照它来。读不到的内容自己 read_file 补。"
+        note: "targetFiles 是目标文件当前的全文，直接用；接口、函数名、导入路径都要照它来。读不到的内容自己补读。"
       }),
       temperature,
       ...(faces ? { faces: facesFor("code", attempt) } : {}),
