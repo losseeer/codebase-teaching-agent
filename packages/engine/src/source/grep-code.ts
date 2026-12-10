@@ -1,6 +1,6 @@
 /**
  * grep_code：正则搜已分析文件的正文，只回「文件:行 + 片段」。
- * 正则走 RE2（线性时间）——原生 RegExp 遇到 `(a+)+$` 这类模式会指数回溯，把引擎卡死。
+ * RE2 是线性时间：原生 RegExp 遇 `(a+)+$` 会指数回溯，引擎卡死且无法从外部中断。
  */
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -22,15 +22,10 @@ const DEFAULT_MAX_RESULTS = 30;
 const MAX_RESULTS = 100;
 /** 正则长度上限：异常长的 pattern 多半是模型失控。 */
 const MAX_PATTERN_CHARS = 200;
-/** 超过这个大小的文件不扫：日志、打包产物没有检索价值。 */
+/** 超过这个大小的文件整读不划算：命中行只取截断后的一段。 */
 const MAX_FILE_BYTES = 512 * 1024;
 /** RE2 内存上限：挡住病态 pattern 的分配，超出抛错而不是拖垮进程。 */
 const RE2_MAX_MEM = 8 * 1024 * 1024;
-
-export interface GrepCodeOutcome {
-  content: string;
-  audit: CodeSearchRecord;
-}
 
 const patternOf = (args: unknown): string => {
   const value = (args as { pattern?: unknown } | null)?.pattern;
@@ -39,9 +34,8 @@ const patternOf = (args: unknown): string => {
 
 /** 扩展名过滤只认 `*.ext` / `**\/*.ext`：其余写法直接报不支持的形状，不猜。 */
 function extensionOf(glob: unknown): string | undefined {
-  if (typeof glob !== "string" || !glob.trim()) return undefined;
-  const match = glob.trim().match(/^\*{0,2}\/\*(\.[\w.]+)$/) ?? glob.trim().match(/^\*(\.[\w.]+)$/);
-  return match?.[1];
+  const text = typeof glob === "string" ? glob.trim() : "";
+  return text.match(/^(?:\*{0,2}\/)?\*(\.[\w.]+)$/)?.[1];
 }
 
 function collect(
@@ -70,7 +64,7 @@ function collect(
     let shown = 0;
     let fileHits = 0;
     const rows = text.split("\n");
-    for (let index = 0; index < rows.length && hits < limit; index += 1) {
+    for (let index = 0; index < rows.length && lines.length < limit; index += 1) {
       if (!regex.test(rows[index])) continue;
       fileHits += 1;
       if (shown >= PER_FILE_LIMIT) continue;
@@ -81,9 +75,8 @@ function collect(
       lines.push(line);
       chars += line.length;
       shown += 1;
-      hits += 1;
     }
-    hits += fileHits - shown;
+    hits += fileHits;
     if (fileHits) paths.push(entry.path);
   }
   return { lines, hits, paths };
@@ -127,7 +120,7 @@ export const GREP_CODE_DEFINITION: ToolDefinition = {
   }
 };
 
-export function executeGrepCode(corpus: SearchCorpus, repoPath: string, rawArgs: string): GrepCodeOutcome {
+export function executeGrepCode(corpus: SearchCorpus, repoPath: string, rawArgs: string): { content: string; audit: CodeSearchRecord } {
   const occurredAt = new Date().toISOString();
   let args: { pattern?: unknown; path?: unknown; glob?: unknown; ignoreCase?: unknown; maxResults?: unknown };
   try {
