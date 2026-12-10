@@ -139,22 +139,14 @@ describe("调用器", () => {
     expect(unknown.outcome.text).toContain("未知工具 write_file");
   });
 
-  it("目录搜索按名字、摘要与分组命中", async () => {
-    const lookup = tool("mcp__srv__lookup", { exposure: "on-demand" });
-    const filler = Array.from({ length: INLINE_INDEX_LIMIT }, (_, index) => tool(`filler${index}`, { exposure: "on-demand" }));
-    const { invoker, context } = invokerFor([lookup, ...filler], ctx());
-    const hit = await invoker.invoke({ id: "c1", name: "tool_search", argumentsJson: JSON.stringify({ query: "lookup" }) }, context);
-    expect(hit.outcome.text).toContain("mcp__srv__lookup");
-    const miss = await invoker.invoke({ id: "c2", name: "tool_search", argumentsJson: JSON.stringify({ query: "没有这个" }) }, context);
-    expect(miss.outcome.ok).toBe(false);
-  });
-
-  it("多词查询不要求整串出现：按词各自命中后排序", async () => {
+  it("目录搜索按名字、摘要与分组命中；多词查询不要求整串出现", async () => {
     const lookup = tool("mcp__srv__lookup", { exposure: "on-demand" });
     const filler = Array.from({ length: INLINE_INDEX_LIMIT }, (_, index) => tool(`filler${index}`, { exposure: "on-demand" }));
     const { invoker, context } = invokerFor([lookup, ...filler], ctx());
     const hit = await invoker.invoke({ id: "c1", name: "tool_search", argumentsJson: JSON.stringify({ query: "srv lookup tool" }) }, context);
     expect(hit.outcome.text).toContain("mcp__srv__lookup");
+    const miss = await invoker.invoke({ id: "c2", name: "tool_search", argumentsJson: JSON.stringify({ query: "没有这个" }) }, context);
+    expect(miss.outcome.ok).toBe(false);
   });
 
   it("名字命中排在摘要命中之前，只回前 K 条", async () => {

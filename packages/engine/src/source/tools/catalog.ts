@@ -44,20 +44,19 @@ export function searchEntries(entries: ToolIndexEntry[], query: string, limit: n
     return { entry, tokens, length: tokens.length };
   });
   const total = docs.length;
-  const averageLength = docs.reduce((sum, doc) => sum + doc.length, 0) / (total || 1);
-  const frequency = new Map<string, number>();
-  for (const doc of docs) {
-    for (const token of new Set(doc.tokens)) frequency.set(token, (frequency.get(token) ?? 0) + 1);
-  }
+  const averageLength = docs.reduce((sum, doc) => sum + doc.length, 0) / total;
+  // 只统计查询词的文档频率：整表 df 用不到，建它就是白扫一遍语料。
+  const seen = new Map<string, number>();
+  for (const token of queryTokens) seen.set(token, docs.filter((doc) => doc.tokens.includes(token)).length);
   return docs
     .map((doc) => {
       let score = 0;
       for (const token of queryTokens) {
-        const seen = frequency.get(token) ?? 0;
-        if (!seen) continue;
+        const df = seen.get(token) ?? 0;
+        if (!df) continue;
         const tf = doc.tokens.filter((value) => value === token).length;
         if (!tf) continue;
-        const idf = Math.log(1 + (total - seen + 0.5) / (seen + 0.5));
+        const idf = Math.log(1 + (total - df + 0.5) / (df + 0.5));
         const norm = 1 - BM25_B + (BM25_B * doc.length) / (averageLength || 1);
         score += idf * ((tf * (BM25_K1 + 1)) / (tf + BM25_K1 * norm));
       }

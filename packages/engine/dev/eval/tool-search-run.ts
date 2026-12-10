@@ -7,9 +7,8 @@ import type { ToolIndexEntry } from "../../src/source/tools/types.js";
 import { scoreSearchArm, type SearchCase } from "./scorers.js";
 
 /**
-  工具检索评测：同一份工具目录与查询，比各臂的命中。零 token、只读，报告打到 stdout。
-  与 eval-run.ts 并列而不是并进去：那份报告依赖仓库索引与 tutor.db，这份与仓库无关。
-  判分器复用 scorers.ts，只在这里把字段名映射一次（gold 工具名 → 判分器认识的 goldPaths）。
+  工具检索评测：比各臂的命中。零 token、只读，报告打 stdout。
+  与 eval-run.ts 并列而非并入：那份依赖仓库索引与 tutor.db，这份与仓库无关。
   用法：`pnpm eval:tools`
 */
 
@@ -53,11 +52,9 @@ const legacyTop = (entries: ToolIndexEntry[], query: string, limit = 5): string[
 const bm25Top = (entries: ToolIndexEntry[], query: string, limit = 5): string[] =>
   searchEntries(entries, query, limit).map((entry) => entry.name);
 
-/** 第三臂：把中文关键词并进摘要，模拟「给外部工具补一层中文说法」。 */
+/** 第三臂：把中文关键词并进摘要，模拟「给外部工具补一层中文说法」。语料只拼一次，不进搜索回调。 */
 const withZh = (entries: (ToolIndexEntry & { zhKeywords?: string })[]): ToolIndexEntry[] =>
   entries.map((entry) => ({ ...entry, summary: [entry.summary, entry.zhKeywords ?? ""].join(" ").trim() }));
-const zhTop = (entries: (ToolIndexEntry & { zhKeywords?: string })[], query: string, limit = 5): string[] =>
-  bm25Top(withZh(entries), query, limit);
 
 /** 首个命中位置的倒数均值；零命中记 0。 */
 function meanReciprocalRank(cases: SearchCase[], search: (query: string) => string[]): number {
@@ -77,7 +74,6 @@ const topOf = (names: string[], count = 3): string => (names.length ? names.slic
 const rate = (arm: { hitRate: { numerator: number; denominator: number } }): string =>
   `${percent(arm.hitRate.numerator / (arm.hitRate.denominator || 1))}（${arm.hitRate.numerator}/${arm.hitRate.denominator}）`;
 const misses = (arm: { perCase: { hit: boolean }[] }): number => arm.perCase.filter((item) => !item.hit).length;
-
 const out: string[] = [];
 const emit = (line = ""): void => {
   out.push(line);
@@ -97,14 +93,15 @@ for (const { name, doc } of documents) {
   const negatives = doc.cases.filter((item) => !item.goldTools.length);
   const positiveSearch = asSearchCases(positive);
   const translatedSearch = asSearchCases(positive.map((item) => ({ ...item, query: item.queryEn ?? item.query })));
+  const zhTools = withZh(doc.tools);
 
   const nowArm = scoreSearchArm(positiveSearch, (query) => bm25Top(doc.tools, query));
   const oldArm = scoreSearchArm(positiveSearch, (query) => legacyTop(doc.tools, query));
-  const zhArm = scoreSearchArm(positiveSearch, (query) => zhTop(doc.tools, query));
+  const zhArm = scoreSearchArm(positiveSearch, (query) => bm25Top(zhTools, query));
   const trArm = scoreSearchArm(translatedSearch, (query) => bm25Top(doc.tools, query));
   const nowMrr = meanReciprocalRank(positiveSearch, (query) => bm25Top(doc.tools, query));
   const oldMrr = meanReciprocalRank(positiveSearch, (query) => legacyTop(doc.tools, query));
-  const zhMrr = meanReciprocalRank(positiveSearch, (query) => zhTop(doc.tools, query));
+  const zhMrr = meanReciprocalRank(positiveSearch, (query) => bm25Top(zhTools, query));
   const trMrr = meanReciprocalRank(translatedSearch, (query) => bm25Top(doc.tools, query));
 
   emit(`## ${name}（server=${doc.server ?? "-"}，工具 ${doc.tools.length} 条，正例 ${positive.length} 条，负例 ${negatives.length} 条）`);
@@ -133,7 +130,7 @@ for (const { name, doc } of documents) {
     for (const item of negatives) {
       const now = bm25Top(doc.tools, item.query);
       const old = legacyTop(doc.tools, item.query);
-      const zh = zhTop(doc.tools, item.query);
+      const zh = bm25Top(zhTools, item.query);
       const tr = bm25Top(doc.tools, item.queryEn ?? item.query);
       emit(`- \`${item.id}\`「${item.query}」→ 现状 ${topOf(now)}｜对照 ${topOf(old)}｜加中文词 ${topOf(zh)}｜译成英文 ${topOf(tr)}`);
     }
