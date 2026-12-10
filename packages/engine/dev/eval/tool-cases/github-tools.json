@@ -1,5 +1,5 @@
 {
-  "$comment": "工具检索评测集：模拟 GitHub MCP server 的 read-only 目录（repos+issues+pull_requests 共 22 个），外加 8 个相邻 toolset 的易混工具作噪音，共 30 条。工具名取自 github-mcp-server 的真实注册表（pkg/github/tools.go 的构造器名转 snake_case）；描述按官方风格改写，不是逐字原文，所以绝对值不代表线上目录的真实召回，只用于臂与臂之间的相对比较。goldPaths 里存的是工具名（沿用 SearchCase 的字段名，便于复用同一个判分器）。真值为人工标注：一条查询列 1 个最该被选中的工具；负例（发邮件、关 issue）表示目录里真没有这个能力，用来观察会不会硬凑。zhKeywords 是第三臂的输入：把中文说法并进摘要，模拟「给外部工具补一层中文关键词」而不改产品代码。",
+  "$comment": "工具检索评测集：模拟 GitHub MCP server 的 read-only 目录（repos+issues+pull_requests 共 22 个），外加 8 个相邻 toolset 的易混工具作噪音，共 30 条。工具名取自 github-mcp-server 的真实注册表（pkg/github/tools.go 的构造器名转 snake_case）；描述按官方风格改写，不是逐字原文，所以绝对值不代表线上目录的真实召回，只用于臂与臂之间的相对比较。goldPaths 里存的是工具名（沿用 SearchCase 的字段名，便于复用同一个判分器）。真值为人工标注：一条查询列 1 个最该被选中的工具；负例（发邮件、关 issue）表示目录里真没有这个能力，用来观察会不会硬凑。zhKeywords 是第三臂的输入：把中文说法并进摘要，模拟「给外部工具补一层中文关键词」而不改产品代码。工具集单独放在 tool-cases/ 而不是 cases/：eval-run.ts 会把 cases/*.json 全读进来按 repository 名匹配仓库，工具集混进去只会多出「与当前仓库不匹配」的噪音行。",
   "server": "github",
   "tools": [
     {
@@ -277,7 +277,7 @@
     {
       "id": "t-pr-what",
       "query": "这个 PR 改了什么",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__pull_request_read"
       ],
       "queryEn": "what did this PR change"
@@ -285,7 +285,7 @@
     {
       "id": "t-pr-diff",
       "query": "看看 PR 的 diff 和改了哪些文件",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__pull_request_read"
       ],
       "queryEn": "show the diff and which files changed in this PR"
@@ -293,7 +293,7 @@
     {
       "id": "t-pr-en",
       "query": "show me the diff of this pull request",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__pull_request_read"
       ],
       "queryEn": "show me the diff of this pull request"
@@ -301,7 +301,7 @@
     {
       "id": "t-commit-who",
       "query": "最近一次提交是谁做的",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__get_commit"
       ],
       "queryEn": "who made the latest commit"
@@ -309,7 +309,7 @@
     {
       "id": "t-commit-list",
       "query": "列一下这个分支上的 commit 历史",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__list_commits"
       ],
       "queryEn": "list commit history on this branch"
@@ -317,7 +317,7 @@
     {
       "id": "t-commit-search",
       "query": "搜一下提交信息里提到 retry 的",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__search_commits"
       ],
       "queryEn": "search commit messages mentioning retry"
@@ -325,7 +325,7 @@
     {
       "id": "t-commit-touch",
       "query": "find recent commits touching the retry logic",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__search_commits"
       ],
       "queryEn": "find recent commits touching the retry logic"
@@ -333,7 +333,7 @@
     {
       "id": "t-code-search",
       "query": "仓库里有没有指数退避的实现",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__search_code"
       ],
       "queryEn": "is there an exponential backoff implementation in the repo"
@@ -341,7 +341,7 @@
     {
       "id": "t-branches",
       "query": "有哪些分支",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__list_branches"
       ],
       "queryEn": "what branches are there"
@@ -349,7 +349,7 @@
     {
       "id": "t-latest-release",
       "query": "最新版本发布了吗",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__get_latest_release"
       ],
       "queryEn": "has the latest release shipped"
@@ -357,7 +357,7 @@
     {
       "id": "t-tags",
       "query": "所有 tag 列出来",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__list_tags"
       ],
       "queryEn": "list all tags"
@@ -365,7 +365,7 @@
     {
       "id": "t-issue-comment",
       "query": "这个 issue 下面有人回复吗",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__issue_read"
       ],
       "queryEn": "are there replies under this issue"
@@ -373,7 +373,7 @@
     {
       "id": "t-issue-search",
       "query": "有没有人报过同样的空指针",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__search_issues"
       ],
       "queryEn": "has anyone reported the same null pointer"
@@ -381,7 +381,7 @@
     {
       "id": "t-me",
       "query": "我的账号是哪个",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__get_me"
       ],
       "queryEn": "which account am I"
@@ -389,7 +389,7 @@
     {
       "id": "t-file",
       "query": "读一下这个目录下的文件",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__get_file_contents"
       ],
       "queryEn": "read the files in this directory"
@@ -397,7 +397,7 @@
     {
       "id": "t-collab",
       "query": "这个库有几个人能推代码",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__list_repository_collaborators"
       ],
       "queryEn": "how many people can push code to this repo"
@@ -405,7 +405,7 @@
     {
       "id": "t-label-issues",
       "query": "标了 bug 标签的 issue",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__list_issues"
       ],
       "queryEn": "issues labeled bug"
@@ -413,7 +413,7 @@
     {
       "id": "t-reviewer",
       "query": "谁 review 了这个 PR",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__pull_request_read"
       ],
       "queryEn": "who reviewed this PR"
@@ -421,7 +421,7 @@
     {
       "id": "t-pr-search",
       "query": "搜一下标题带 fix 的 PR",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__search_pull_requests"
       ],
       "queryEn": "search PRs with fix in the title"
@@ -429,7 +429,7 @@
     {
       "id": "t-release-tag",
       "query": "release v1.2.0 的说明",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__get_release_by_tag"
       ],
       "queryEn": "release notes for v1.2.0"
@@ -437,7 +437,7 @@
     {
       "id": "t-blame",
       "query": "这行代码最后一次改动是哪个 commit",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__get_file_blame"
       ],
       "queryEn": "which commit last changed this line"
@@ -445,7 +445,7 @@
     {
       "id": "t-ci-log",
       "query": "CI 为什么挂了，看日志",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__get_job_logs"
       ],
       "queryEn": "why did CI fail, show the logs"
@@ -453,7 +453,7 @@
     {
       "id": "t-workflow",
       "query": "有哪些 workflow run",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__actions_list"
       ],
       "queryEn": "list workflow runs"
@@ -461,7 +461,7 @@
     {
       "id": "t-notify",
       "query": "最近的通知",
-      "goldPaths": [
+      "goldTools": [
         "mcp__github__list_notifications"
       ],
       "queryEn": "recent notifications"
@@ -469,14 +469,14 @@
     {
       "id": "t-neg-mail",
       "query": "帮我发一封邮件给作者",
-      "goldPaths": [],
+      "goldTools": [],
       "note": "负例：目录里没有邮件能力",
       "queryEn": "send an email to the author"
     },
     {
       "id": "t-neg-close",
       "query": "把这个 issue 关掉",
-      "goldPaths": [],
+      "goldTools": [],
       "note": "负例：read-only 目录没有写工具",
       "queryEn": "close this issue"
     }
