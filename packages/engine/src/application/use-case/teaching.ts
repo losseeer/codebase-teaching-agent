@@ -19,7 +19,7 @@ import { deriveFaded } from "../../learner/faded.js";
 import { buildLearnerSnapshot } from "../../learner/snapshot.js";
 import type { LlmProvider } from "../port/llm-provider.js";
 import { LlmAbortedError } from "../port/llm-provider.js";
-import { importer, learnerStore, profileMemory, profileStore } from "../../infrastructure/composition-root.js";
+import { importer, learnerStore, lightLlm, profileMemory, profileStore } from "../../infrastructure/composition-root.js";
 import { withExercisePorts } from "../../infrastructure/exercise-ports.js";
 import { dedupeFileReads, fileReadAuditPayload } from "../../source/read-file.js";
 import { codeSearchAuditPayload } from "../../source/search-code.js";
@@ -178,7 +178,7 @@ export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmP
     budgetGuard: turnBudgetGuard(repository.handle),
     trace: { repositoryId: repository.index.repositoryId, threadId: session.id, prompt: question },
     onProgress: (progress) => stream.send({ type: "progress", payload: progress }),
-    ...(await externalAndSkills()),
+    ...(await externalAndSkills(lightLlm())),
     ...(stream.signal ? { signal: stream.signal } : {})
   });
   // 末次返回之后才到达的中止不会抛错，这里按作废收尾

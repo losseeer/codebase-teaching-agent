@@ -4,11 +4,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { McpCallAudit } from "@codebase-tutor/domain";
-import type { LlmTool } from "../../../application/port/llm-provider.js";
+import type { LlmProvider, LlmTool } from "../../../application/port/llm-provider.js";
 import type { ToolDefinition, ToolGroup } from "../../../source/tools/types.js";
 import { toLlmTool } from "../../../source/tools/types.js";
 import { tutorDataDir, hash } from "@codebase-tutor/platform";
 import { maskSecrets } from "@codebase-tutor/domain";
+import { keywordsFor } from "./mcp-keywords.js";
 
 /** MCP 客户端：只把外部 MCP server 的工具接进工具循环，只做读外部这一个方向。默认关闭（没有配置文件就不给外部工具）；外部调用只记 `chars + hash` 不进日志，返回内容进模型前先过密钥筛。 */
 
@@ -185,8 +186,9 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<{ ok: tr
   return outcome;
 }
 
-/** 组装本轮的外部工具面；没有配置文件就返回 `undefined`。 */
-export async function externalToolSurface(): Promise<ExternalSurface | undefined> {
+/** 组装本轮的外部工具面；没有配置文件就返回 `undefined`。
+    给了 provider 才会给工具补中文说法（检索用），拿不到就退回英文描述。 */
+export async function externalToolSurface(provider?: LlmProvider): Promise<ExternalSurface | undefined> {
   const { servers, skipped } = readMcpConfigs();
   const wanted = new Set(servers.map((config) => config.name));
   for (const [name, pending] of [...pool]) {
@@ -254,28 +256,43 @@ export async function externalToolSurface(): Promise<ExternalSurface | undefined
     const masked = maskSecrets(clipped);
     return { text: masked.text, audit: { ...base, resultChars: masked.text.length, masked: masked.masked, ok: !flagged, ms, ...(flagged ? { error: "server_reported_error" } : {}) } };
   };
-  const groups: ToolGroup[] = connected.map(({ entry, tools }): ToolGroup => ({
-    id: `mcp:${entry.server}`,
-    summary: `外部工具（${entry.server}）`,
-    scope: "all",
-    available: () => true,
-    tools: tools.map((tool): ToolDefinition => ({
-      name: tool.name,
-      summary: `【外部 ${entry.server}】${tool.description ?? tool.origin}`,
-      tags: [entry.server],
-      schema: tool.schema,
-      exposure: "auto",
-      effect: "external",
-      origin: { kind: "mcp", server: entry.server },
-      cost: "external",
-      describe: () => ({ label: `调用 ${entry.server}/${tool.origin}` }),
-      invoke: async (args, ctx) => {
-        ctx.onProgress?.({ type: "calling_external" });
-        const { text, audit } = await call(tool.name, JSON.stringify(args));
-        return { text, ok: audit.ok, ...(audit.masked > 0 ? { detail: "已隐去敏感内容" } : {}), audits: { mcpCalls: [audit] } };
-      }
-    }))
-  })).filter((group) => group.tools.length > 0);
+  // 中文说法只喂检索：拼进 summary，与英文描述同一份语料，拿不到就只用英文。
+  const words = new Map<string, Record<string, string>>();
+  if (provider) {
+    for (const item of connected) {
+      const keywords = await keywordsFor({ server: item.entry.server, tools: item.tools, provider });
+      if (keywords) words.set(item.entry.server, keywords);
+    }
+  }
+  const groups: ToolGroup[] = connected.map(({ entry, tools }): ToolGroup => {
+    const keywordOf = words.get(entry.server) ?? {};
+    return {
+      id: `mcp:${entry.server}`,
+      summary: `外部工具（${entry.server}）`,
+      scope: "all",
+      available: () => true,
+      tools: tools.map((tool): ToolDefinition => {
+        const english = `【外部 ${entry.server}】${tool.description ?? tool.origin}`;
+        const chinese = keywordOf[tool.origin];
+        return {
+          name: tool.name,
+          summary: chinese ? `${english}｜中文：${chinese}` : english,
+          tags: [entry.server],
+          schema: tool.schema,
+          exposure: "auto",
+          effect: "external",
+          origin: { kind: "mcp", server: entry.server },
+          cost: "external",
+          describe: () => ({ label: `调用 ${entry.server}/${tool.origin}` }),
+          invoke: async (args, ctx) => {
+            ctx.onProgress?.({ type: "calling_external" });
+            const { text, audit } = await call(tool.name, JSON.stringify(args));
+            return { text, ok: audit.ok, ...(audit.masked > 0 ? { detail: "已隐去敏感内容" } : {}), audits: { mcpCalls: [audit] } };
+          }
+        };
+      })
+    };
+  }).filter((group) => group.tools.length > 0);
   const definitions = groups.flatMap((group) => group.tools);
   const tools = definitions.map(toLlmTool);
   if (!tools.length) return errors.length ? { tools: [], groups: [], errors, call: async (name) => { const base = { server: name.split("__")[1] ?? "-", tool: name, ...previewOf("{}") }; return { text: "外部工具当前不可用。", audit: { ...base, resultChars: 0, masked: 0, ok: false, ms: 0, error: "no_tool" } }; } } : undefined;

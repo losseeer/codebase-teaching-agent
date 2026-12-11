@@ -166,17 +166,18 @@ export function skillsForTurn(): SkillsToolContext | undefined {
   return { brief, bodyOf: (name, file) => readSkill(name, file), filesOf: (name) => listSkillFiles(name) };
 }
 
-/** 本轮的外部 MCP 工具面；默认关，连不上时不给工具而不是报错。 */
-export async function externalForTurn(): Promise<ExternalToolContext | undefined> {
-  const surface = await externalToolSurface();
+/** 本轮的外部 MCP 工具面；默认关，连不上时不给工具而不是报错。
+    `keywordProvider` 只用来生成中文说法：拿不到就少一层召回，工具本身照常可用。 */
+export async function externalForTurn(keywordProvider?: LlmProvider): Promise<ExternalToolContext | undefined> {
+  const surface = await externalToolSurface(keywordProvider);
   if (!surface?.tools.length) return undefined;
   return { groups: surface.groups, call: surface.call };
 }
 
 /** 技能与外部工具面一次取齐；都缺省时回空对象。 */
-export async function externalAndSkills(): Promise<{ skills?: SkillsToolContext; external?: ExternalToolContext }> {
+export async function externalAndSkills(keywordProvider?: LlmProvider): Promise<{ skills?: SkillsToolContext; external?: ExternalToolContext }> {
   const skills = skillsForTurn();
-  const external = await externalForTurn();
+  const external = await externalForTurn(keywordProvider);
   return { ...(skills ? { skills } : {}), ...(external ? { external } : {}) };
 }
 

@@ -27,7 +27,7 @@ import {
 import { type MapChatProgress, type ScopedChatResult, type ScopedChatTurn, mapChat, practiceChat } from "../../turn/run-turn.js";
 import { PRACTICE_FACE_PLAN } from "../../exercises/turn-faces.js";
 import { turnTextPayload } from "@codebase-tutor/domain";
-import { REPOSITORY_NOT_MOUNTED, repositoryOr404 } from "../../infrastructure/composition-root.js";
+import { REPOSITORY_NOT_MOUNTED, lightLlm, repositoryOr404 } from "../../infrastructure/composition-root.js";
 import { traceEngine } from "@codebase-tutor/platform";
 import { profileStore } from "../../infrastructure/composition-root.js";
 
@@ -122,7 +122,7 @@ export async function runMapChat(
       // 同一线程同一问题从这里续跑
       checkpoint: turnCheckpointChannel({ repositoryPath: repository.path, threadId: turn.threadId ?? "", scene: "map.chat", ...(turn.threadId ? {} : { enabled: false }) }),
       budgetGuard: turnBudgetGuard(repository.handle),
-      ...(await externalAndSkills()),
+      ...(await externalAndSkills(lightLlm())),
       ...(stream.signal ? { signal: stream.signal } : {})
     });
     // 中止晚于最后一次调用时，这一轮照样作废

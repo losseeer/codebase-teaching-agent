@@ -191,6 +191,8 @@ export function createRouteFixture(): RouteFixture {
     process.env.TUTOR_REGISTRY_FILE = join(root, "registry.json");
     writeFileSync(process.env.TUTOR_REGISTRY_FILE, `${JSON.stringify({ repositories: [repoDir] }, null, 2)}\n`, "utf8");
     process.env.TUTOR_LLM_SETTINGS_FILE = join(root, "llm-settings.json");
+    // 夹具的 provider 是脚本化的：关键词生成会多吃一条脚本并挤偏请求序，测试里统一关掉。
+    process.env.TUTOR_MCP_KEYWORDS = "off";
     writeFileSync(process.env.TUTOR_LLM_SETTINGS_FILE, `${JSON.stringify({ provider: "openai-compatible", model: "fixture-model", baseUrl: "http://127.0.0.1:9/v1", apiKey: "fixture-key", thinking: "auto" }, null, 2)}\n`, "utf8");
     process.env.TUTOR_LLM_LOG = join(root, "llm.log");
     process.env.TUTOR_ENGINE_LOG = "off";
@@ -211,7 +213,7 @@ export function createRouteFixture(): RouteFixture {
     }
     vi.unstubAllGlobals();
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    for (const key of ["TUTOR_REGISTRY_FILE", "TUTOR_LLM_SETTINGS_FILE", "TUTOR_LLM_LOG", "TUTOR_ENGINE_LOG", "TUTOR_LEARNER_DB"]) delete process.env[key];
+    for (const key of ["TUTOR_REGISTRY_FILE", "TUTOR_LLM_SETTINGS_FILE", "TUTOR_LLM_LOG", "TUTOR_ENGINE_LOG", "TUTOR_LEARNER_DB", "TUTOR_MCP_KEYWORDS"]) delete process.env[key];
   };
 
   fx.reset = () => {
