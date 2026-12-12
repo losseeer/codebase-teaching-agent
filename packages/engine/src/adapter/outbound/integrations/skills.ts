@@ -313,7 +313,7 @@ export function listSkillFiles(name: string, directories: string[] = skillDirect
     const skillRoot = join(directory, name);
     try {
       if (!statSync(skillRoot).isDirectory()) continue;
-      return readdirSync(skillRoot).filter((entry) => entry !== ".versions").sort();
+      return readdirSync(skillRoot).filter((entry) => entry !== ".versions" && !entry.includes(".bak-")).sort();
     } catch {
       continue;
     }

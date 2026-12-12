@@ -826,3 +826,13 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .skill-diff-line.add { background: color-mix(in srgb, var(--ok) 9%, transparent); color: var(--ok); }
 .skill-diff-line.del { background: color-mix(in srgb, var(--danger) 9%, transparent); color: var(--danger); }
 .skill-diff-line.same { color: var(--ink-3); }
+
+/* 技能内的文件标签：切文件不自动保存，脏文件在标签上点一个点 */
+.skill-file-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.skill-file-tab { border: 1px solid var(--border); background: transparent; color: var(--ink-2); border-radius: var(--r-sm); padding: 3px 9px; font-size: var(--fs-11); font-family: var(--font-mono); cursor: pointer; }
+.skill-file-tab.active { background: var(--surface-2); border-color: var(--border-strong); color: var(--ink); }
+.skill-file-tab.dirty::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.skill-file-add { width: 24px; height: 22px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); background: transparent; color: var(--ink-2); cursor: pointer; line-height: 1; }
+.skill-new-file { display: flex; gap: 6px; align-items: center; }
+.skill-check-result { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 6px 9px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: var(--fs-11); }
+.skill-check-result.bad { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger); }

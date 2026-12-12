@@ -1,7 +1,9 @@
 /** 用户技能：列表、读写、新建、上传、删除。所有路径限定在用户技能目录下。 */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { unzipSync } from "fflate";
+
+import { EXERCISE_SKILL, checkSkill } from "../../exercises/skill-check.js";
 
 import { skillsFs } from "../../infrastructure/composition-root.js";
 import { diffLines, hunksOf, readLines, type SkillDiffReport, type SkillFileDiff } from "./skill-diff.js";
@@ -62,26 +64,58 @@ export function listSkillsUseCase(): SkillItem[] {
   });
 }
 
-export function readSkillUseCase(name: string): SkillResult<{ text: string; files: string[] }> {
+/** 可编辑的附属文件：顶层 SKILL.md 或顶层小写名 .md/.json；不接子目录与备份。 */
+const FILE_NAME = /^(SKILL\.md|[a-z0-9][a-z0-9_-]{0,39}\.(md|json))$/;
+
+function skillFilePath(name: string, file: string): string {
+  if (!FILE_NAME.test(file) || file.includes("__")) throw new Error("文件名不合规：顶层 .md / .json，小写字母、数字、连字符、下划线，≤40 字");
+  const dir = skillDir(name);
+  const path = resolve(dir, file);
+  if (!path.startsWith(dir + sep)) throw new Error("文件路径越界");
+  return path;
+}
+
+function checkSyntax(file: string, text: string): void {
+  if (file.endsWith(".json")) {
+    try { JSON.parse(text); } catch { throw new Error(`${file} 不是合法 JSON，改正后再保存`); }
+  }
+}
+
+export function readSkillUseCase(name: string, file = "SKILL.md"): SkillResult<{ text: string; files: string[] }> {
   try {
-    const path = join(skillDir(name), "SKILL.md");
-    if (!existsSync(path)) return { ok: false, error: "这份技能没有 SKILL.md" };
+    const path = skillFilePath(name, file);
+    if (!existsSync(path)) return { ok: false, error: `这份技能没有 ${file}` };
     return { ok: true, value: { text: readFileSync(path, "utf8"), files: skillsFs.listSkillFiles(name, [userRoot()]) } };
   } catch (error) {
     return { ok: false, error: message(error) };
   }
 }
 
-export function writeSkillUseCase(name: string, text: string): SkillResult<{ files: string[] }> {
+export function writeSkillUseCase(name: string, text: string, file = "SKILL.md"): SkillResult<{ files: string[] }> {
   try {
-    if (!text.trimStart().startsWith("---")) return { ok: false, error: "SKILL.md 开头要有 frontmatter（---）" };
+    checkSyntax(file, text);
+    if (file === "SKILL.md" && !text.trimStart().startsWith("---")) return { ok: false, error: "SKILL.md 开头要有 frontmatter（---）" };
     const dir = skillDir(name);
     mkdirSync(dir, { recursive: true });
-    const path = join(dir, "SKILL.md");
+    const path = skillFilePath(name, file);
     if (existsSync(path)) {
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       writeFileSync(`${path}.bak-${stamp}`, readFileSync(path));
     }
+    writeFileSync(path, text, "utf8");
+    return { ok: true, value: { files: skillsFs.listSkillFiles(name, [userRoot()]) } };
+  } catch (error) {
+    return { ok: false, error: message(error) };
+  }
+}
+
+/** 在技能目录里新建一个空文件；同名拒绝，不静默覆盖。 */
+export function createSkillFileUseCase(name: string, file: string, text = ""): SkillResult<{ files: string[] }> {
+  try {
+    checkSyntax(file, text);
+    const path = skillFilePath(name, file);
+    if (existsSync(path)) return { ok: false, error: `${file} 已存在，请直接编辑` };
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text, "utf8");
     return { ok: true, value: { files: skillsFs.listSkillFiles(name, [userRoot()]) } };
   } catch (error) {
@@ -186,6 +220,19 @@ export function skillDiffUseCase(name: string): SkillResult<SkillDiffReport> {
       files.push({ file, status: "added", hunks: [readLines(join(dir, file)).map((text) => ({ kind: "add", text }))] });
     }
     return { ok: true, value: { bundled: true, files } };
+  } catch (error) {
+    return { ok: false, error: message(error) };
+  }
+}
+
+/** 显式校验一份技能：语法问题保存时已挡住，这里查内容与考点表是否完整。 */
+export function verifySkillUseCase(name: string): SkillResult<{ errors: string[]; warnings: string[] }> {
+  try {
+    const bodyOf = (skill: string, file = "SKILL.md"): string | undefined => {
+      if (skill !== name) return undefined;
+      try { return readFileSync(skillFilePath(name, file), "utf8"); } catch { return undefined; }
+    };
+    return { ok: true, value: checkSkill(bodyOf, { name, strict: name === EXERCISE_SKILL }) };
   } catch (error) {
     return { ok: false, error: message(error) };
   }
