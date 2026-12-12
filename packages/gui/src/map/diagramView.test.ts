@@ -106,18 +106,20 @@ describe("节点盒子的兜底", () => {
 describe("分组框实际画多大", () => {
   const group = (id: string, x: number, y: number, w: number, h: number): DiagramBody["groups"][number] => ({ id, label: id, x, y, w, h });
 
-  it("模型给的框高装不下量出来的卡片时，只放大到真能包住成员", () => {
-    const diagram = body([node("n1", 60, 160)], [], [group("g1", 20, 140, 900, 80)]);
-    const [rect] = groupRects(diagram, boxes([["n1", { w: 132, h: 96 }]]));
-    // 框长到卡片底 256 + 留白 12；左与宽不动
-    expect(rect).toMatchObject({ x: 20, y: 140, w: 900 });
-    expect(rect?.h).toBe(268 - 140);
+  it("框按成员的实际包围盒画，四边用同一组留白——模型给多大都不影响", () => {
+    const small = body([node("n1", 60, 160)], [], [group("g1", 20, 140, 900, 80)]);
+    const loose = body([node("n1", 60, 160)], [], [group("g1", 0, 0, 2000, 1200)]);
+    const size = boxes([["n1", { w: 132, h: 96 }]]);
+    const tight = groupRects(small, size)[0]!;
+    // n1 在 (60,160)、宽 132 高 96：左右各 16，顶留给标签 24，底 16
+    expect(tight).toMatchObject({ x: 44, y: 136, w: 164, h: 136 });
+    expect(groupRects(loose, size)[0], "存进去的框再大也不改变画出来的大小").toEqual(tight);
   });
 
   it("写了 group 归属的节点即使坐标在框外也拉进来；不在框里的不误收", () => {
     const diagram = body([{ ...node("n1", 60, 900), group: "g1" }, node("n2", 2000, 2000)], [], [group("g1", 20, 140, 900, 80)]);
     const [rect] = groupRects(diagram, boxes([["n1", { w: 132, h: 48 }], ["n2", { w: 132, h: 48 }]]));
-    expect(rect?.y + rect?.h).toBe(900 + 48 + 12);
+    expect(rect?.y + rect?.h).toBe(900 + 48 + 16);
     expect(rect?.x + rect?.w, "离群的那个节点不该被这个框收走").toBeLessThan(2000);
   });
 

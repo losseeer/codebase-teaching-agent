@@ -51,7 +51,8 @@ describe("SVG 导出", () => {
     expect(artifact.svg).toContain("<path");
     expect(artifact.svg).toContain("marker-end=\"url(#arrow-static)\"");
     expect(artifact.svg, "标题与统计要写在图里").toContain("节点 2 · 依赖 1 · 分组 1");
-    expect(artifact.svg, "负坐标要被平移进画布").toContain('transform="translate(52 116)"');
+    // 分组框按成员包围盒重算（左上 -16,-24），负坐标要被平移进来：32-(-16)=48、64+32-(-24)=120
+    expect(artifact.svg, "负坐标要被平移进画布").toContain('transform="translate(48 120)"');
   });
 
   it("标签里的尖括号与引号被转义，不让导出文件结构坏掉", () => {

@@ -147,28 +147,34 @@ export function edgeOffsets(body: DiagramBody): Map<string, number> {
 }
 
 /** 分组框宣称「框住的是节点」，那它就得真包住：这是卡片与框之间留的呼吸位。 */
-const GROUP_PAD = 12;
+const GROUP_PAD_X = 16;
+/** 顶部要留出标签那一行。 */
+const GROUP_TITLE = 24;
+const GROUP_PAD_Y = 16;
 
 /** 成员判据：显式 group 归属或坐标落在框内；渲染与拖动必须共用，否则框会甩掉成员。 */
 export function groupMembers(body: DiagramBody, group: DiagramBody["groups"][number]): DiagramNode[] {
   return body.nodes.filter((node) => node.group === group.id || (node.x >= group.x && node.y >= group.y && node.x < group.x + group.w && node.y < group.y + group.h));
 }
 
-/** 分组框只放大到装下成员（按 `group` 归属或已落在框内），绝不缩小，用户拖大的框不被推翻。 */
+/** 分组框按成员的实际包围盒画，四边用同一组留白——存进去的 w/h 只用于判归属，不决定大小。
+    归属判据仍看存的那一版，否则框一收紧就会把「靠坐标收进来」的节点甩掉。 */
 export function groupRects(body: DiagramBody, boxes: NodeBoxes): { id: string; label: string; x: number; y: number; w: number; h: number }[] {
   return body.groups.map((group) => {
-    let minX = group.x;
-    let minY = group.y;
-    let maxX = group.x + group.w;
-    let maxY = group.y + group.h;
-    for (const node of groupMembers(body, group)) {
+    const members = groupMembers(body, group);
+    if (!members.length) return { id: group.id, label: group.label, x: group.x, y: group.y, w: group.w, h: group.h };
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const node of members) {
       const size = boxOf(boxes, node.id);
-      minX = Math.min(minX, node.x - GROUP_PAD);
-      minY = Math.min(minY, node.y - GROUP_PAD);
-      maxX = Math.max(maxX, node.x + size.w + GROUP_PAD);
-      maxY = Math.max(maxY, node.y + size.h + GROUP_PAD);
+      minX = Math.min(minX, node.x);
+      minY = Math.min(minY, node.y);
+      maxX = Math.max(maxX, node.x + size.w);
+      maxY = Math.max(maxY, node.y + size.h);
     }
-    return { id: group.id, label: group.label, x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    return { id: group.id, label: group.label, x: minX - GROUP_PAD_X, y: minY - GROUP_TITLE, w: maxX - minX + GROUP_PAD_X * 2, h: maxY - minY + GROUP_TITLE + GROUP_PAD_Y };
   });
 }
 
@@ -179,7 +185,8 @@ export function boundsOf(body: DiagramBody, boxes: NodeBoxes): { minX: number; m
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
-  for (const group of body.groups) {
+  // 分组框按画出来的那块算（不是存进去的 w/h），否则导出的画布会比内容大一圈。
+  for (const group of groupRects(body, boxes)) {
     minX = Math.min(minX, group.x);
     minY = Math.min(minY, group.y);
     maxX = Math.max(maxX, group.x + group.w);
