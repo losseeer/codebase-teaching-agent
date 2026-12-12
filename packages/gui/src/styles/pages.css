@@ -155,6 +155,8 @@ button.dg-name.static { cursor: default; font-weight: 600; color: var(--ink-2); 
 /* 聚焦：悬停或选中的节点，只留它的入边出边，其余压暗——33 条边同时在场时靠这个收敛注意力 */
 .dg-edge.focused { stroke-width: 2.5px; }
 .dg-edge.dimmed { opacity: 0.15; }
+/* 真交叉点：实心黑点，表示两条线在这里穿过而不是接上 */
+.dg-junction { fill: var(--ink); }
 .edge-static { stroke: var(--ok); }
 .edge-code { stroke: var(--info-ink); }
 .edge-inferred { stroke: var(--warn-ink); }

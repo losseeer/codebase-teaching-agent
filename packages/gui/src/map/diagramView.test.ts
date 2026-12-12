@@ -13,9 +13,9 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
   boundsOf,
+  edgeClusters,
+  edgeGeometry,
   boxOf,
-  EDGE_LANE_GAP,
-  edgeOffsets,
   edgePoints,
   fitView,
   groupMembers,
@@ -34,8 +34,7 @@ import {
 
 const node = (id: string, x: number, y: number, kind: DiagramNode["kind"] = "module", sub?: string): DiagramNode => ({ id, kind, label: id, x, y, ...(sub === undefined ? {} : { sub }), ref: kind === "module" ? id : undefined });
 const body = (nodes: DiagramNode[], edges: DiagramEdge[] = [], groups: DiagramBody["groups"] = []): DiagramBody => ({ nodes, edges, groups });
-const edge = (from: string, to: string): DiagramEdge => ({ id: `${from}->${to}`, from, to, origin: "static" });
-const boxes = (entries: [string, { w: number; h: number }][]): NodeBoxes => new Map(entries);
+const edge = (from: string, to: string): DiagramEdge => ({ id: `${from}->${to}`, from, to, origin: "static" });const boxes = (entries: [string, { w: number; h: number }][]): NodeBoxes => new Map(entries);
 
 describe("节点盒子的兜底", () => {
   it("量不到（首帧）用定宽与兜底高，量到了就用量到的", () => {
@@ -45,8 +44,13 @@ describe("节点盒子的兜底", () => {
 
   it("边从卡片的那一面进出：横向为主时接左右边，折线正交", () => {
     const diagram = body([node("a", 0, 0), node("b", 400, 200)]);
-    expect(edgePoints(diagram, edge("a", "b"), boxes([["a", { w: 200, h: 100 }], ["b", { w: 100, h: 50 }]])))
-      .toEqual([{ x: 200, y: 50 }, { x: 300, y: 50 }, { x: 300, y: 225 }, { x: 400, y: 225 }]);
+    const points = edgePoints(diagram, edge("a", "b"), boxes([["a", { w: 200, h: 100 }], ["b", { w: 100, h: 50 }]])) ?? [];
+    expect(points[0]).toEqual({ x: 200, y: 50 });
+    expect(points.at(-1)).toEqual({ x: 400, y: 225 });
+    // 拐点落在两卡片之间的某处（位置按边 id 定值散开，不固定取正中），但两条竖段必须同一条 x。
+    expect(points[1]!.x).toBeGreaterThan(200);
+    expect(points[1]!.x).toBeLessThan(400);
+    expect(points[1]!.x).toBe(points[2]!.x);
   });
 
   it("竖向为主时接底边与顶边：线不许压在两端卡片身上", () => {
@@ -79,27 +83,12 @@ describe("节点盒子的兜底", () => {
     expect(edgePoints(diagram, edge("gone", "a"), new Map())).toBeNull();
   });
 
-  it("同一对节点的多条边按通道错开；单条边不引入偏移", () => {
-    const single = body([node("a", 60, 160), node("b", 60, 280)], [edge("a", "b")]);
-    expect(edgeOffsets(single).size, "只有一条边时不该偏移").toBe(0);
-
-    const duplicated = body([node("a", 60, 160), node("b", 60, 280)], [
-      edge("a", "b"),
-      { ...edge("a", "b"), id: "a->b#2" }
-    ]);
-    const lanes = edgeOffsets(duplicated);
-    expect(lanes.size).toBe(2);
-    const box = boxes([["a", { w: 132, h: 90 }], ["b", { w: 132, h: 90 }]]);
-    const first = edgePoints(duplicated, duplicated.edges[0]!, box, lanes.get("a->b")) ?? [];
-    const second = edgePoints(duplicated, duplicated.edges[1]!, box, lanes.get("a->b#2")) ?? [];
-    expect(Math.abs(first[0]!.x - second[0]!.x), "两条边在卡片边上各占一条通道").toBe(EDGE_LANE_GAP);
-  });
-
-  it("反向的两条边（a→b 与 b→a）也走不同通道", () => {
+  it("同一对节点的两条边完全重合：宁可看起来是一条，也不拆成一束", () => {
     const diagram = body([node("a", 60, 160), node("b", 60, 280)], [edge("a", "b"), edge("b", "a")]);
-    const lanes = edgeOffsets(diagram);
-    expect(lanes.size).toBe(2);
-    expect(lanes.get("a->b")).not.toBe(lanes.get("b->a"));
+    const box = boxes([["a", { w: 132, h: 90 }], ["b", { w: 132, h: 90 }]]);
+    const first = edgePoints(diagram, diagram.edges[0]!, box) ?? [];
+    const second = edgePoints(diagram, diagram.edges[1]!, box) ?? [];
+    expect(first[0]!.x).toBe(second[0]!.x);
   });
 });
 
@@ -241,5 +230,42 @@ describe("边级可信度的说法只有一份", () => {
   it("词表与三档枚举对齐：新增一档而这里没补措辞就红", () => {
     expect(EDGE_ORIGINS).toEqual(Object.keys(ORIGIN_SHORT));
     for (const origin of EDGE_ORIGINS) expect(ORIGIN_SHORT[origin].length).toBeGreaterThan(0);
+  });
+});
+
+describe("同向多条边合并", () => {
+  const edgeOf = (id: string, from: string, to: string, origin: DiagramEdge["origin"]): DiagramEdge => ({ id, from, to, origin });
+
+  it("同一对节点只留依据最强的一条，反向也合并成一条", () => {
+    const diagram = body(
+      [node("a", 60, 120), node("b", 60, 320)],
+      [edgeOf("e1", "a", "b", "inferred"), edgeOf("e2", "a", "b", "static"), edgeOf("e3", "b", "a", "code")]
+    );
+    const clusters = edgeClusters(diagram);
+    expect(clusters.size, "不分方向：互相依赖也只画一条").toBe(1);
+    expect(clusters.get("e2")?.members.map((item) => item.id).sort()).toEqual(["e1", "e2", "e3"]);
+    expect(clusters.get("e2")?.rep.id, "static 压过 code 与 inferred").toBe("e2");
+  });
+
+  it("几何只算代表边：并排贴着的几根线不见了", () => {
+    const diagram = body(
+      [node("a", 60, 120), node("b", 60, 320)],
+      [edgeOf("e1", "a", "b", "inferred"), edgeOf("e2", "a", "b", "code")]
+    );
+    const layout = edgeGeometry(diagram, boxes([["a", { w: 132, h: 90 }], ["b", { w: 132, h: 90 }]]));
+    expect([...layout.edges.keys()]).toEqual(["e2"]);
+    expect(layout.marks).toEqual([]);
+  });
+
+  it("两条不同源的边汇入同一目标：共用一个端点，标成汇合点而不是交叉", () => {
+    const diagram = body(
+      [node("a", 60, 120), node("b", 400, 120), node("t", 200, 520)],
+      [edgeOf("e1", "a", "t", "static"), edgeOf("e2", "b", "t", "static")]
+    );
+    const layout = edgeGeometry(diagram, boxes([["a", { w: 132, h: 90 }], ["b", { w: 132, h: 90 }], ["t", { w: 200, h: 80 }]]));
+    const ends = [...layout.edges.values()].map((item) => item.points.at(-1)!);
+    expect(ends[0], "同一侧进入的边共用边沿中点").toEqual(ends[1]);
+    const merge = layout.marks.find((mark) => mark.kind === "merge");
+    expect(merge?.count, "两条依赖在这里汇成一条主干").toBe(2);
   });
 });

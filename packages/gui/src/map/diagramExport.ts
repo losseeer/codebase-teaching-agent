@@ -1,6 +1,6 @@
 import type { DiagramBody, DiagramEdge, DiagramNode } from "@codebase-tutor/domain";
 
-import { boxOf, boundsOf, edgeOffsets, edgePoints, groupRects, sameBandLanes, type NodeBoxes } from "./diagramView.js";
+import { boxOf, boundsOf, edgeGeometry, groupRects, type NodeBoxes } from "./diagramView.js";
 
 /**
   画布导出：图元数据 → SVG / Markdown / PNG。
@@ -122,12 +122,6 @@ function nodeText(node: DiagramNode, box: { w: number; h: number }, measure: Tex
   return { lines: clipLines(labelLines, labelBudget, measure, labelFont, width), ...(subLines[0] ? { sub: subLines[0] } : {}), note };
 }
 
-/** 折线 → path；少于两个点不画。 */
-function pathOf(points: { x: number; y: number }[] | null): string | undefined {
-  if (!points || points.length < 2) return undefined;
-  return points.map((point, index) => `${index ? "L" : "M"}${Math.round(point.x)} ${Math.round(point.y)}`).join(" ");
-}
-
 export function bodyToSvg(input: ExportInput & { measure?: TextMeasure }): SvgArtifact {
   const measure = input.measure ?? estimateText;
   const bounds = boundsOf(input.body, input.boxes);
@@ -138,8 +132,8 @@ export function bodyToSvg(input: ExportInput & { measure?: TextMeasure }): SvgAr
   const offsetX = PAD - (bounds?.minX ?? 0);
   const offsetY = HEADER + PAD - (bounds?.minY ?? 0);
 
-  const lanes = edgeOffsets(input.body);
-  const bands = sameBandLanes(input.body, input.boxes);
+  // 画布与导出用同一份几何：线的走向、端口与交叉点标记都不会两边不一致。
+  const layout = edgeGeometry(input.body, input.boxes);
   const groupLabelFont = `500 11px ${FONT_STACK}`;
   const parts: string[] = [];
 
@@ -150,13 +144,14 @@ export function bodyToSvg(input: ExportInput & { measure?: TextMeasure }): SvgAr
   }
 
   for (const edge of input.body.edges) {
-    const points = edgePoints(input.body, edge, input.boxes, (lanes.get(edge.id) ?? 0) + (bands.get(edge.id) ?? 0));
-    const path = pathOf(points);
-    if (!path) continue;
+    const drawn = layout.edges.get(edge.id);
+    if (!drawn) continue;
     const ink = ORIGIN_INK[edge.origin] ?? MUTED;
     const dash = edge.origin === "inferred" ? ' stroke-dasharray="6 5"' : "";
-    parts.push(`<path d="${path}" fill="none" stroke="${ink}" stroke-width="2" marker-end="url(#arrow-${edge.origin})"${dash}/>`);
+    parts.push(`<path d="${drawn.d}" fill="none" stroke="${ink}" stroke-width="2" marker-end="url(#arrow-${edge.origin})"${dash}/>`);
   }
+  // 标记点：真交叉与多条汇入，统一画成实心黑点。
+  for (const mark of layout.marks) parts.push(`<circle cx="${mark.x}" cy="${mark.y}" r="3" fill="${INK}"/>`);
 
   for (const node of input.body.nodes) {
     const box = boxOf(input.boxes, node.id);

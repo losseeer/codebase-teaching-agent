@@ -7,8 +7,8 @@ import { Icon } from "../ui/icons";
 import { InlineName, PopMenu, type MenuItem } from "../ui/PopMenu";
 import {
   DEFAULT_VIEW, EDGE_ORIGINS, ORIGIN_SHORT, ZOOM_MAX, ZOOM_MIN,
-  boundsOf, edgeOffsets, edgePoints, fitView, groupMembers, groupRects, notePreview, relativeTime, safeFileName, sameBandLanes, subLineOf, versionTime, worldSizeOf, zoomAt,
-  type NodeBoxes, type Size, type View
+  boundsOf, edgeClusters, edgeGeometry, fitView, groupMembers, groupRects, notePreview, relativeTime, safeFileName, subLineOf, versionTime, worldSizeOf, zoomAt,
+  type EdgeCluster, type EdgeGeometry, type NodeBoxes, type Size, type View
 } from "./diagramView";
 import { bodyToMarkdown, bodyToMermaid, bodyToSvg, canvasMeasure, svgToPng } from "./diagramExport";
 
@@ -375,9 +375,9 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
 
   const renderedBody = withDragOffsets(body, dragging);
   const world = renderedBody ? worldSizeOf(renderedBody, measured) : { w: 2400, h: 1600 };
-  /** 同一对节点之间的多条边、以及同一水平带上的多条边，都要各自错开，否则叠成一条。 */
-  const edgeLanes = renderedBody ? edgeOffsets(renderedBody) : new Map<string, number>();
-  const bandLanes = renderedBody ? sameBandLanes(renderedBody, measured) : new Map<string, number>();
+  /** 同一对节点之间的多条边、同一水平带上的多条边各自错开；真交叉点单独收集，统一画一层点。 */
+  const layout = renderedBody ? edgeGeometry(renderedBody, measured) : { edges: new Map<string, EdgeGeometry>(), marks: [] };
+  const clusters = renderedBody ? edgeClusters(renderedBody) : new Map<string, EdgeCluster>();
   const focusId = hoveredId ?? selectedId;
 
   /* ---------- 导出：JSON / SVG / PNG / Markdown ---------- */
@@ -493,15 +493,21 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
                 ))}
               </defs>
               {renderedBody?.edges.map((edge) => {
-                const points = edgePoints(renderedBody, edge, measured, (edgeLanes.get(edge.id) ?? 0) + (bandLanes.get(edge.id) ?? 0));
-                if (!points) return null;
+                const geometry = layout.edges.get(edge.id);
+                if (!geometry) return null;
+                const merged = (clusters.get(edge.id)?.members.length ?? 1) - 1;
                 return (
                   <g key={edge.id}>
-                    <title>{`${ORIGIN_SHORT[edge.origin]}${edge.downgraded ? " · 依据偏弱" : ""}`}</title>
-                    <path className={`dg-edge edge-${edge.origin}${focusId ? (edge.from === focusId || edge.to === focusId ? " focused" : " dimmed") : ""}`} d={points.map((point, at) => `${at === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")} markerEnd={`url(#dg-arrow-${edge.origin})`} />
+                    <title>{`${ORIGIN_SHORT[edge.origin]}${edge.downgraded ? " · 依据偏弱" : ""}${merged > 0 ? ` · 另有 ${merged} 条同向依据，已合并成一条` : ""}`}</title>
+                    <path className={`dg-edge edge-${edge.origin}${focusId ? (edge.from === focusId || edge.to === focusId ? " focused" : " dimmed") : ""}`} d={geometry.d} markerEnd={`url(#dg-arrow-${edge.origin})`} />
                   </g>
                 );
               })}
+              {layout.marks.map((mark) => (
+                <circle key={`${mark.x},${mark.y}`} className="dg-junction" cx={mark.x} cy={mark.y} r={3}>
+                  <title>{mark.kind === "merge" ? `${mark.count} 条依赖在此汇入` : "两条线在此交叉，没有连接"}</title>
+                </circle>
+              ))}
             </svg>
 
             {renderedBody ? groupRects(renderedBody, measured).map((group) => (
