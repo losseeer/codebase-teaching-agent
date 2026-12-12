@@ -555,10 +555,10 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
 const noVersionsItem: MenuItem = { label: "还没有版本", title: "这张图还没有结构改动", disabled: true, onSelect: () => undefined };
 
 const exportItems = (handlers: { json: () => void; svg: () => void; png: () => void; markdown: () => void }): MenuItem[] => [
-  { label: "SVG（矢量图）", title: "进文档、PPT、网页都不糊；节点与边按图元数据重画，不是屏幕截图。", onSelect: handlers.svg },
-  { label: "PNG（位图，2×）", title: "贴 PR、发群用；由同一份 SVG 光栅化，需要浏览器能解码 SVG。", onSelect: handlers.png },
-  { label: "Markdown（结构清单）", title: "模块、依赖、分组三张表，可直接贴进 README 或评审文档。", onSelect: handlers.markdown },
-  { label: "JSON（图元数据）", title: "导出 body：节点、边、分组框与坐标。画布上的位置就是这里的一份。", onSelect: handlers.json }
+  { label: "SVG", onSelect: handlers.svg },
+  { label: "PNG", onSelect: handlers.png },
+  { label: "Markdown", onSelect: handlers.markdown },
+  { label: "JSON", onSelect: handlers.json }
 ];
 
 /** 缩放按钮的锚点：画布正中。 */

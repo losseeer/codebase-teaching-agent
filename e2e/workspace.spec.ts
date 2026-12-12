@@ -130,13 +130,13 @@ test("导出按钮的四种格式都能下载", async ({ page }) => {
   const grab = async (label: string, extension: RegExp): Promise<void> => {
     await openExport();
     const download = page.waitForEvent("download", { timeout: 15_000 });
-    await page.getByText(label).click();
+    await page.getByText(label, { exact: true }).click();
     expect((await download).suggestedFilename()).toMatch(extension);
   };
-  await grab("JSON（图元数据）", /\.json$/);
-  await grab("SVG（矢量图）", /\.svg$/);
-  await grab("Markdown（结构清单）", /\.md$/);
-  await grab("PNG（位图，2×）", /\.png$/);
+  await grab("JSON", /\.json$/);
+  await grab("SVG", /\.svg$/);
+  await grab("Markdown", /\.md$/);
+  await grab("PNG", /\.png$/);
 });
 
 test("代码问答：点文件树里的文件能打开源码，切档位按钮状态跟着变", async ({ page }) => {
