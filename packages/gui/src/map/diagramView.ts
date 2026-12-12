@@ -71,12 +71,12 @@ export function boxOf(boxes: NodeBoxes, id: string): Size {
   return boxes.get(id) ?? { w: NODE_W, h: NODE_H };
 }
 
-/** 一条边的走线：从源卡片边沿横平竖直走到目标卡片边沿（缺任一端不画），方向按主轴选顶/底或左/右边。 */
+/** 一条边的走线，缺任一端不画。 */
 export type Pt = { x: number; y: number };
 
-/** 同带两卡片之间是否真被第三张卡片挡住；挡住了才值得绕行，否则直线更短、拐点更少。 */
-function blockedOnBand(body: DiagramBody, boxes: NodeBoxes, left: DiagramNode, leftBox: number, right: DiagramNode, y: number): boolean {
-  const fromX = left.x + leftBox;
+/** 同带两卡片之间是否真被第三张卡片挡住；挡住了才值得绕行。 */
+function blockedOnBand(body: DiagramBody, boxes: NodeBoxes, left: DiagramNode, leftWidth: number, right: DiagramNode, y: number): boolean {
+  const fromX = left.x + leftWidth;
   const toX = right.x;
   if (toX <= fromX) return false;
   return body.nodes.some((node) => {
@@ -86,9 +86,7 @@ function blockedOnBand(body: DiagramBody, boxes: NodeBoxes, left: DiagramNode, l
   });
 }
 
-/** 一条边的走线：正交折线，方向按主轴选上下或左右；同带能直连就直连，被挡才绕下方。
-    拐点固定取两卡片之间的中点：试过按 id 把拐点散开（假交点少一半），但中部会变成一片横线网格，
-    整体更乱，所以不做。不做通道错开同理：同一处的多条线直接重合，画出来是一条。 */
+/** 正交折线：主轴决定从哪一侧进出；同带能直连就直连，被挡才绕下方。 */
 export function edgePoints(body: DiagramBody, edge: DiagramEdge, boxes: NodeBoxes): Pt[] | null {
   const from = body.nodes.find((node) => node.id === edge.from);
   const to = body.nodes.find((node) => node.id === edge.to);
@@ -137,8 +135,7 @@ export interface EdgeCluster {
   members: DiagramEdge[];
 }
 
-/** 同一对节点（不分方向）只画一条，取依据最强的那条。
-    两个模块互相依赖时画成一束并排线，读者分不出哪根接哪；并成一条反而更接近「它们有往来」这件事。 */
+/** 同一对节点（不分方向）只画依据最强的一条。 */
 export function edgeClusters(body: DiagramBody): Map<string, EdgeCluster> {
   const groups = new Map<string, DiagramEdge[]>();
   for (const edge of body.edges) {
@@ -211,8 +208,7 @@ export interface EdgeLayout {
 /** 相差这么点的竖直/水平段视为同一条通道，吸附到一起。3px 的错位读者只会看成一束线。 */
 const SNAP_PX = 5;
 
-/** 同通道吸附：竖直段的 x、水平段的 y 各自聚类，簇内取均值。
-    两条边端点不同、只是路过同一处时，画出来是两个几乎重合的平行线；吸附后就是一条。 */
+/** 同通道吸附：竖直段的 x、水平段的 y 各自聚类取均值，差几像素的平行线合成一条。 */
 function snapChannels(polylines: Map<string, Pt[]>): Map<string, Pt[]> {
   const xs: number[] = [];
   const ys: number[] = [];
@@ -225,20 +221,12 @@ function snapChannels(polylines: Map<string, Pt[]>): Map<string, Pt[]> {
     }
   }
   const centersOf = (values: number[]): Map<number, number> => {
-    const sorted = [...new Set(values)].sort((left, right) => left - right);
     const centers = new Map<number, number>();
-    let group: number[] = [];
-    const flush = (): void => {
-      if (!group.length) return;
-      const center = group.reduce((sum, value) => sum + value, 0) / group.length;
-      for (const value of group) centers.set(value, center);
-      group = [];
-    };
-    for (const value of sorted) {
-      if (group.length && value - group[group.length - 1]! > SNAP_PX) flush();
-      group.push(value);
+    let anchor: number | undefined;
+    for (const value of [...new Set(values)].sort((left, right) => left - right)) {
+      if (anchor === undefined || value - anchor > SNAP_PX) anchor = value;
+      centers.set(value, anchor);
     }
-    flush();
     return centers;
   };
   const xCenters = centersOf(xs);
@@ -249,18 +237,13 @@ function snapChannels(polylines: Map<string, Pt[]>): Map<string, Pt[]> {
     for (let index = 1; index < points.length; index += 1) {
       const a = points[index - 1]!;
       const b = points[index]!;
+      // 收集阶段保证每个出现过的 x/y 都有中心值，取不到就是不竖直也不水平（不会发生）。
       if (Math.abs(a.x - b.x) < 0.5) {
-        const x = xCenters.get(a.x);
-        if (x !== undefined) {
-          next[index - 1]!.x = x;
-          next[index]!.x = x;
-        }
+        next[index - 1]!.x = xCenters.get(a.x)!;
+        next[index]!.x = xCenters.get(a.x)!;
       } else if (Math.abs(a.y - b.y) < 0.5) {
-        const y = yCenters.get(a.y);
-        if (y !== undefined) {
-          next[index - 1]!.y = y;
-          next[index]!.y = y;
-        }
+        next[index - 1]!.y = yCenters.get(a.y)!;
+        next[index]!.y = yCenters.get(a.y)!;
       }
     }
     snapped.set(id, next);
@@ -268,8 +251,7 @@ function snapChannels(polylines: Map<string, Pt[]>): Map<string, Pt[]> {
   return snapped;
 }
 
-/** 一次算齐所有边：可画的 path 与标记点。同一对节点只算一条（依据最强的），
-    同一目标同一侧的多条入边共用边沿中点——视觉上一个主干、一个箭头。画布与导出共用。 */
+/** 一次算齐所有边：可画的 path 与标记点。画布与导出共用这一份。 */
 export function edgeGeometry(body: DiagramBody, boxes: NodeBoxes): EdgeLayout {
   const clusters = edgeClusters(body);
   const drawn: DiagramBody = { ...body, edges: [...clusters.values()].map((cluster) => cluster.rep) };
@@ -282,11 +264,13 @@ export function edgeGeometry(body: DiagramBody, boxes: NodeBoxes): EdgeLayout {
   const edges = new Map<string, EdgeGeometry>();
   const marks = new Map<string, EdgeMark>();
   const mark = (point: Pt, kind: EdgeMark["kind"], count: number): void => {
-    const key = `${Math.round(point.x)},${Math.round(point.y)}`;
+    const x = Math.round(point.x);
+    const y = Math.round(point.y);
+    const key = `${x},${y}`;
     const current = marks.get(key);
-    // 汇合优先：同一个点上既交叉又汇聚时，说是「多条汇入」更接近读者的判断需求。
+    // 汇合优先：同一个点上既交叉又汇聚时，说「多条汇入」更接近读者的判断需求。
     if (current && (current.kind === "merge" || kind === "cross")) return;
-    marks.set(key, { x: Math.round(point.x), y: Math.round(point.y), kind, count });
+    marks.set(key, { x, y, kind, count });
   };
   for (const [id, points] of polylines) {
     edges.set(id, { points, d: pathOf(points) });
@@ -295,33 +279,28 @@ export function edgeGeometry(body: DiagramBody, boxes: NodeBoxes): EdgeLayout {
     }
   }
   // 多条入边共用同一个端点时标一个点：那是汇合，不是一根线走到头。
-  const arrivals = new Map<string, number>();
+  const arrivals = new Map<string, { point: Pt; count: number }>();
   for (const points of polylines.values()) {
     const last = points.at(-1)!;
     const key = `${Math.round(last.x)},${Math.round(last.y)}`;
-    arrivals.set(key, (arrivals.get(key) ?? 0) + 1);
+    const current = arrivals.get(key);
+    if (current) current.count += 1;
+    else arrivals.set(key, { point: last, count: 1 });
   }
-  for (const [key, count] of arrivals) {
-    if (count < 2) continue;
-    const [x, y] = key.split(",").map(Number);
-    mark({ x: x ?? 0, y: y ?? 0 }, "merge", count);
-  }
+  for (const { point, count } of arrivals.values()) if (count > 1) mark(point, "merge", count);
   return { edges, marks: [...marks.values()] };
 }
 
-/** 分组框宣称「框住的是节点」，那它就得真包住：这是卡片与框之间留的呼吸位。 */
-const GROUP_PAD_X = 16;
-/** 顶部要留出标签那一行。 */
+/** 卡片与分组框之间的呼吸位；顶上多留一行放标签。 */
+const GROUP_PAD = 16;
 const GROUP_TITLE = 24;
-const GROUP_PAD_Y = 16;
 
 /** 成员判据：显式 group 归属或坐标落在框内；渲染与拖动必须共用，否则框会甩掉成员。 */
 export function groupMembers(body: DiagramBody, group: DiagramBody["groups"][number]): DiagramNode[] {
   return body.nodes.filter((node) => node.group === group.id || (node.x >= group.x && node.y >= group.y && node.x < group.x + group.w && node.y < group.y + group.h));
 }
 
-/** 分组框按成员的实际包围盒画，四边用同一组留白——存进去的 w/h 只用于判归属，不决定大小。
-    归属判据仍看存的那一版，否则框一收紧就会把「靠坐标收进来」的节点甩掉。 */
+/** 分组框按成员的实际包围盒画；存进去的 w/h 只用于判归属，不决定大小。 */
 export function groupRects(body: DiagramBody, boxes: NodeBoxes): { id: string; label: string; x: number; y: number; w: number; h: number }[] {
   return body.groups.map((group) => {
     const members = groupMembers(body, group);
@@ -337,7 +316,7 @@ export function groupRects(body: DiagramBody, boxes: NodeBoxes): { id: string; l
       maxX = Math.max(maxX, node.x + size.w);
       maxY = Math.max(maxY, node.y + size.h);
     }
-    return { id: group.id, label: group.label, x: minX - GROUP_PAD_X, y: minY - GROUP_TITLE, w: maxX - minX + GROUP_PAD_X * 2, h: maxY - minY + GROUP_TITLE + GROUP_PAD_Y };
+    return { id: group.id, label: group.label, x: minX - GROUP_PAD, y: minY - GROUP_TITLE, w: maxX - minX + GROUP_PAD * 2, h: maxY - minY + GROUP_TITLE + GROUP_PAD };
   });
 }
 

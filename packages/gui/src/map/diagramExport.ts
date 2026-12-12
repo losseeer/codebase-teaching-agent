@@ -3,10 +3,9 @@ import type { DiagramBody, DiagramEdge, DiagramNode } from "@codebase-tutor/doma
 import { boxOf, boundsOf, edgeGeometry, groupRects, type NodeBoxes } from "./diagramView.js";
 
 /**
-  画布导出：图元数据 → SVG / Markdown / PNG。
-  节点尺寸取屏幕实测值，所以导出在浏览器侧做；配色固定浅色（进文档用），与界面主题无关。
+  画布导出：图元数据 → Mermaid / SVG / PNG / Markdown。
+  节点尺寸取屏幕实测值，所以导出在浏览器侧做；配色固定浅色，与界面主题无关。
 */
-
 export interface ExportInput {
   name: string;
   body: DiagramBody;
@@ -269,7 +268,8 @@ export function bodyToMermaid(input: ExportInput): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** SVG 字符串 → PNG。浏览器里跑：先给 Image 解码，再按倍率光栅化。 */export async function svgToPng(artifact: SvgArtifact, scale = 2): Promise<Blob> {
+/** SVG 字符串 → PNG。浏览器里跑：先给 Image 解码，再按倍率光栅化。 */
+export async function svgToPng(artifact: SvgArtifact, scale = 2): Promise<Blob> {
   const url = URL.createObjectURL(new Blob([artifact.svg], { type: "image/svg+xml;charset=utf-8" }));
   try {
     const image = new Image();
@@ -294,9 +294,8 @@ export function bodyToMermaid(input: ExportInput): string {
   }
 }
 
-/** 浏览器里的精确测量；拿不到 canvas 就回退到估算（导出仍可用，行断得粗一点）。 */
+/** canvas 测宽（拿不到就回退估算，行断得粗一点）。 */
 export function canvasMeasure(): TextMeasure {
-  if (typeof document === "undefined") return estimateText;
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return estimateText;
   return (text, font) => {

@@ -26,8 +26,6 @@ interface Payload {
   [key: string]: unknown;
 }
 
-const keyOf = (body: unknown): string => JSON.stringify(body);
-
 const database = new TutorDatabase(resolve(repoPath));
 let touched = 0;
 let dropped = 0;
@@ -38,14 +36,14 @@ for (const row of database.diagrams.list(repositoryId)) {
   const kept: Version[] = [];
   const seen = new Set<string>();
   for (const version of versions) {
-    const key = keyOf(version.body);
+    const key = JSON.stringify(version.body);
     if (seen.has(key)) continue;
     seen.add(key);
     kept.push(version);
   }
   if (kept.length === versions.length) continue;
-  const current = keyOf({ ...payload, versions: undefined });
-  if (!kept.some((version) => keyOf(version.body) === current)) {
+  const current = JSON.stringify({ ...payload, versions: undefined });
+  if (!kept.some((version) => JSON.stringify(version.body) === current)) {
     console.log(`${row.name}：当前内容不在去重结果里，跳过`);
     continue;
   }
