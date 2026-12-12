@@ -120,13 +120,23 @@ test("重命名当前图，标题跟着改", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("导出按钮触发 JSON 下载", async ({ page }) => {
+test("导出按钮的四种格式都能下载", async ({ page }) => {
   await page.getByText("E2E 分层图").first().click();
   await expect(page.locator(".dg-node")).toHaveCount(4, { timeout: 20_000 });
-  await page.getByTitle("导出这张图的图元数据").click();
-  const download = page.waitForEvent("download", { timeout: 15_000 });
-  await page.getByText("JSON（图元数据）").click();
-  expect((await download).suggestedFilename()).toMatch(/\.json$/);
+  // 按 role + 文案定位：title 是说明文案，会随格式增加而改，不该被测试盯住。
+  const openExport = async (): Promise<void> => {
+    await page.getByRole("button", { name: "导出" }).click();
+  };
+  const grab = async (label: string, extension: RegExp): Promise<void> => {
+    await openExport();
+    const download = page.waitForEvent("download", { timeout: 15_000 });
+    await page.getByText(label).click();
+    expect((await download).suggestedFilename()).toMatch(extension);
+  };
+  await grab("JSON（图元数据）", /\.json$/);
+  await grab("SVG（矢量图）", /\.svg$/);
+  await grab("Markdown（结构清单）", /\.md$/);
+  await grab("PNG（位图，2×）", /\.png$/);
 });
 
 test("代码问答：点文件树里的文件能打开源码，切档位按钮状态跟着变", async ({ page }) => {
