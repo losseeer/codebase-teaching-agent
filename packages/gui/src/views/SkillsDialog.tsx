@@ -131,7 +131,7 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
   const save = (): void => { void run(async () => {
     if (activeFile === "SKILL.md") await api.writeSkill(active, text);
     else await api.writeSkillFile(active, activeFile, text);
-    showToast("已保存");
+    showToast("技能已保存");
     setDirty(false);
     await load(active, activeFile);
   }); };

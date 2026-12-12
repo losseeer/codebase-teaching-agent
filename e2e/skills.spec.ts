@@ -23,7 +23,7 @@ test("技能：新建 → 改正文保存 → 删除确认后从列表消失", a
   const dialog = page.getByRole("dialog", { name: "技能" });
   const name = `e2e-skill-${Date.now()}`;
   await page.getByLabel("新技能名").fill(name);
-  await dialog.getByRole("button", { name: "新建" }).click();
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
 
   const item = dialog.locator(".skills-item", { hasText: name });
   await expect(item, "新建后应出现在列表里").toBeVisible({ timeout: 20_000 });
@@ -47,7 +47,7 @@ test("技能：保存后关掉重开仍能读到，收尾删掉不残留", async
   const dialog = page.getByRole("dialog", { name: "技能" });
   const name = `e2e-keep-${Date.now()}`;
   await page.getByLabel("新技能名").fill(name);
-  await dialog.getByRole("button", { name: "新建" }).click();
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog.locator(".skills-item", { hasText: name })).toBeVisible({ timeout: 20_000 });
 
   const marker = `marker-${Date.now()}`;
@@ -72,7 +72,7 @@ test("技能：正文缺 frontmatter 时明确报错，不会静默写坏", asyn
   const dialog = page.getByRole("dialog", { name: "技能" });
   const name = `e2e-bad-${Date.now()}`;
   await page.getByLabel("新技能名").fill(name);
-  await dialog.getByRole("button", { name: "新建" }).click();
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog.locator(".skills-item", { hasText: name })).toBeVisible({ timeout: 20_000 });
 
   await page.getByLabel("SKILL.md 正文").fill("# 没有 frontmatter\n");
