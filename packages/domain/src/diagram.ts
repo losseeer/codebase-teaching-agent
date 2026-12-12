@@ -72,7 +72,7 @@ export interface Diagram {
   source: DiagramSource;
   createdAt: string;
   updatedAt: string;
-  /** 旧→新排列，上限 20（超了丢最早的一版）。回滚同样往后追加，绝不截断历史。 */
+  /** 旧→新排列，上限 20（超了丢最早的一版）。回滚不追加：当前内容指回已有的一版即可，历史只记结构变化。 */
   versions: DiagramVersion[];
   body: DiagramBody;
 }

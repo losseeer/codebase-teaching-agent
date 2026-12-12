@@ -332,18 +332,18 @@ describe("版本历史：存版有上限，恢复只追加", () => {
     f.database.close();
   });
 
-  it("恢复某一版：结构回到那一份，历史多出最后一版而不是被砍到那一版", () => {
+  it("恢复某一版：结构回到那一份，版本数不变——回滚不产生新结构", () => {
     const f = fixture();
     const diagram = seeded(f.context);
     const edited = applyDiagramEdit(f.context, { diagram: diagram.id, edit: { action: "add_node", node: { id: "n-note", kind: "note", label: "便签", x: 0, y: 0, text: "一句话" } } }, "agent");
     const first = edited.diagram!.versions[0]!;
+    const before = edited.diagram!.versions.length;
     const restored = restoreVersion(f.database, edited.diagram!, 0)!;
     expect(restored, "恢复到那一版").toBeDefined();
-    expect(restored.versions).toHaveLength(3);
-    expect(restored.versions.map((version) => version.body.nodes.length)).toEqual([2, 3, 2]);
-    expect(restored.versions[2].note).toContain("恢复到");
+    expect(restored.versions, "回滚不追加条目").toHaveLength(before);
+    expect(restored.versions.map((version) => version.body.nodes.length)).toEqual([2, 3]);
     expect(restored.body).toEqual(first.body);
-    expect(listDiagrams(f.database, REPO)[0]!.versions).toBe(3);
+    expect(listDiagrams(f.database, REPO)[0]!.versions).toBe(before);
     f.database.close();
   });
 

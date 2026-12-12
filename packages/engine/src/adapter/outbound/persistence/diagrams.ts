@@ -1,11 +1,11 @@
 import type { Diagram, DiagramBody, DiagramSummary, DiagramVersion } from "@codebase-tutor/domain";
-import { buildDiagram, DIAGRAM_VERSION_LIMIT, diagramId, normalizeDiagramName, versionStamp } from "@codebase-tutor/domain";
+import { buildDiagram, DIAGRAM_VERSION_LIMIT, diagramId, normalizeDiagramName } from "@codebase-tutor/domain";
 import { id } from "@codebase-tutor/platform";
 
 import type { TutorDatabase } from "./database.js";
 
 /** 画布上的一张图的读写口（表 `diagram`，一行 = 一张图）；建图规则在 `@codebase-tutor/domain` 的 diagram.ts。
-    几何写入不存版本，结构写入每次存一版；`versions` 旧→新，超过 `DIAGRAM_VERSION_LIMIT` 丢最旧的一版。 */
+    几何写入不存版本，结构写入每次存一版，回滚不存（只是把当前指回已有的一版）；`versions` 旧→新，超过 `DIAGRAM_VERSION_LIMIT` 丢最旧的一版。 */
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -135,12 +135,9 @@ export function saveGeometry(database: TutorDatabase, diagram: Diagram, position
 export function restoreVersion(database: TutorDatabase, diagram: Diagram, index: number): Diagram | undefined {
   const version = diagram.versions[index];
   if (!version) return undefined;
-  // 恢复到的就是当前这一版（版本数组最后一项永远是当前内容）：内容没变就不该凭空多一版。
-  // 否则点一下「恢复到当前」就能把版本数刷上去，版本历史里塞满没有信息量的条目。
+  // 版本是结构快照：回滚不改结构，只把当前内容指回已有的一版，不再追加条目——追加会挤掉上限。
   if (JSON.stringify(version.body) === JSON.stringify(diagram.body)) return diagram;
-  const at = new Date().toISOString();
-  const versions = [...diagram.versions, { at, note: `恢复到 ${versionStamp(version.at)}`, body: clone(version.body) }];
-  const next: Diagram = { ...diagram, body: clone(version.body), versions: versions.slice(-DIAGRAM_VERSION_LIMIT), updatedAt: at };
+  const next: Diagram = { ...diagram, body: clone(version.body), updatedAt: new Date().toISOString() };
   put(database, next);
   return next;
 }

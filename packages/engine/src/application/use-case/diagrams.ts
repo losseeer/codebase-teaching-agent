@@ -110,7 +110,7 @@ export function restoreDiagramUseCase(repositoryId: string, diagramId: string, i
     if (!diagram) return { ok: false, failure: { kind: "diagram-missing" } } as const;
     const restored = context.store.restore(diagram, index);
     if (!restored) return { ok: false, failure: { kind: "version-missing", index, total: diagram.versions.length } } as const;
-    repository.audit.append("diagram_restored", { diagram: restored.id, to: index, note: restored.versions[restored.versions.length - 1]?.note ?? "" });
+    repository.audit.append("diagram_restored", { diagram: restored.id, to: index, note: diagram.versions[index]?.note ?? "" });
     broadcast({ type: "diagram_updated", payload: { repositoryId: repository.index.repositoryId, diagramId: restored.id, action: "restored" } });
     return { ok: true, value: { diagram: restored } } as const;
   });
