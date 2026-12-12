@@ -33,6 +33,12 @@ export function scoreReferences(texts: Iterable<string>, files: Map<string, numb
           continue;
         }
         if (candidates.length > 1) {
+          // 带行号是精确位置，多义就不能算核实；裸文件名在讨论里常作泛称（如 application.yml），
+          // 文件确实存在就不误导读者，不该给它扣「未能核实」。
+          if (line === undefined) {
+            score.ok += 1;
+            continue;
+          }
           score.problems.push({ raw, why: `同名文件 ${candidates.length} 个，引用无法定位` });
           continue;
         }

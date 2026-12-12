@@ -18,10 +18,12 @@ describe("引用落地", () => {
     expect(score.problems.map((problem) => problem.raw)).toEqual(["src/graph/ghost.py:1", "src/graph/nodes.py:99"]);
   });
 
-  it("裸文件名撞上多个同名文件时报「多义」而不是猜一个", () => {
-    const score = scoreReferences(["builder.py 里注册"], new Map(FILES).set("other/builder.py", 3));
+  it("裸文件名撞多个同名文件：不带行号算泛称通过，带行号仍判多义", () => {
     // src/graph/builder.py 与 src/utils/builder.py、other/builder.py 三个同名
-    expect(score.problems[0]?.why).toContain("同名文件 3 个");
+    const files = new Map(FILES).set("other/builder.py", 3);
+    expect(scoreReferences(["builder.py 里注册"], files).problems).toEqual([]);
+    const cited = scoreReferences(["见 builder.py:7"], files);
+    expect(cited.problems[0]?.why).toContain("同名文件 3 个");
   });
 
   it("依赖图认识的语言都在核验射程里；图外的 Ruby/PHP 与文档也不许被悄悄缩小", () => {
