@@ -10,6 +10,7 @@ import {
   boundsOf, edgeOffsets, edgePoints, fitView, groupMembers, groupRects, notePreview, relativeTime, safeFileName, sameBandLanes, subLineOf, versionTime, worldSizeOf, zoomAt,
   type NodeBoxes, type Size, type View
 } from "./diagramView";
+import { bodyToMarkdown, bodyToSvg, canvasMeasure, svgToPng } from "./diagramExport";
 
 /**
   画图工作区的画布列：界面只拖动与改名，结构改动仅经 agent 的 set_diagram，本列请求全是本地读写。
@@ -65,6 +66,8 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
   const versionsAnchor = useRef<HTMLButtonElement>(null);
   const exportAnchor = useRef<HTMLButtonElement>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  /** 导出失败要说出来：PNG 依赖浏览器解码 SVG，不是每种环境都能成。 */
+  const [exportError, setExportError] = useState("");
   const [versionsShown, setVersionsShown] = useState(false);
   const [renaming, setRenaming] = useState(false);
 
@@ -345,18 +348,6 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
     }
   };
 
-  /* ---------- 导出：只有 JSON ---------- */
-  const exportJson = (): void => {
-    if (!diagram) return;
-    const blob = new Blob([JSON.stringify(diagram.body, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${safeFileName(diagram.name)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
   const versionItems: MenuItem[] = (diagram?.versions ?? []).map((version, index) => {
     // 版本数组最后一项通常是当前内容，但拖过位置之后就不再相等——按内容比，别按位置猜。
     const current = diagram ? JSON.stringify(version.body) === JSON.stringify(diagram.body) : false;
@@ -388,6 +379,51 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
   const edgeLanes = renderedBody ? edgeOffsets(renderedBody) : new Map<string, number>();
   const bandLanes = renderedBody ? sameBandLanes(renderedBody, measured) : new Map<string, number>();
   const focusId = hoveredId ?? selectedId;
+
+  /* ---------- 导出：JSON / SVG / PNG / Markdown ---------- */
+  /** 四种格式共用一个下载口；扩展名决定文件名，MIME 由调用方给。 */
+  const download = (blob: Blob, extension: string): void => {
+    if (!diagram) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${safeFileName(diagram.name)}.${extension}`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  /** 导出的必须是眼睛看到的那一版：拖动中的位置已经在 `renderedBody` 里。 */
+  const exportArtifact = () => {
+    if (!diagram || !renderedBody) return undefined;
+    return bodyToSvg({ name: diagram.name, body: renderedBody, boxes: measured, measure: canvasMeasure() });
+  };
+
+  const exportJson = (): void => {
+    if (!diagram) return;
+    download(new Blob([JSON.stringify(diagram.body, null, 2)], { type: "application/json" }), "json");
+  };
+
+  const exportSvg = (): void => {
+    const artifact = exportArtifact();
+    if (!artifact) return;
+    setExportError("");
+    download(new Blob([artifact.svg], { type: "image/svg+xml;charset=utf-8" }), "svg");
+  };
+
+  const exportPng = (): void => {
+    const artifact = exportArtifact();
+    if (!artifact) return;
+    setExportError("");
+    void svgToPng(artifact, 2)
+      .then((blob) => download(blob, "png"))
+      .catch((error: unknown) => setExportError(`PNG 导出失败：${error instanceof Error ? error.message : "未知原因"}。可以改用 SVG。`));
+  };
+
+  const exportMarkdown = (): void => {
+    if (!diagram) return;
+    setExportError("");
+    download(new Blob([bodyToMarkdown({ name: diagram.name, body: diagram.body, boxes: measured })], { type: "text/markdown;charset=utf-8" }), "md");
+  };
 
   return (
     <div className="map-main">
@@ -422,12 +458,13 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
           ref={exportAnchor}
           type="button"
           className="btn btn-ghost btn-sm"
-          title="导出这张图的图元数据"
+          title="导出这张图（图元数据 / 矢量图 / 位图 / 结构清单）"
           aria-haspopup="menu"
           aria-expanded={exportOpen}
           onClick={() => setExportOpen((value) => !value)}
         >导出 ▾</button>
-        {exportOpen ? <PopMenu anchor={exportAnchor.current} items={exportItems(exportJson)} onClose={() => setExportOpen(false)} ariaLabel="导出格式" /> : null}
+        {exportOpen ? <PopMenu anchor={exportAnchor.current} items={exportItems({ json: exportJson, svg: exportSvg, png: exportPng, markdown: exportMarkdown })} onClose={() => setExportOpen(false)} ariaLabel="导出格式" /> : null}
+        {exportError ? <p className="dg-export-error" role="status">{exportError}</p> : null}
         {versionsShown ? <PopMenu anchor={versionsAnchor.current} items={versionItems.length ? versionItems : [noVersionsItem]} onClose={() => setVersionsShown(false)} ariaLabel="版本历史" /> : null}
       </div>
 
@@ -517,8 +554,11 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
 
 const noVersionsItem: MenuItem = { label: "还没有版本", title: "这张图还没有结构改动", disabled: true, onSelect: () => undefined };
 
-const exportItems = (onExport: () => void): MenuItem[] => [
-  { label: "JSON（图元数据）", title: "导出 body：节点、边、分组框与坐标。画布上的位置就是这里的一份。", onSelect: onExport }
+const exportItems = (handlers: { json: () => void; svg: () => void; png: () => void; markdown: () => void }): MenuItem[] => [
+  { label: "SVG（矢量图）", title: "进文档、PPT、网页都不糊；节点与边按图元数据重画，不是屏幕截图。", onSelect: handlers.svg },
+  { label: "PNG（位图，2×）", title: "贴 PR、发群用；由同一份 SVG 光栅化，需要浏览器能解码 SVG。", onSelect: handlers.png },
+  { label: "Markdown（结构清单）", title: "模块、依赖、分组三张表，可直接贴进 README 或评审文档。", onSelect: handlers.markdown },
+  { label: "JSON（图元数据）", title: "导出 body：节点、边、分组框与坐标。画布上的位置就是这里的一份。", onSelect: handlers.json }
 ];
 
 /** 缩放按钮的锚点：画布正中。 */

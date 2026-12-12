@@ -131,6 +131,8 @@ button.dg-name { padding: 2px 6px; border-radius: var(--r-sm); }
 button.dg-name:hover { background: var(--brand-050); }
 button.dg-name.static { cursor: default; font-weight: 600; color: var(--ink-2); }
 .dg-save { font-size: var(--fs-11); color: var(--ink-3); }
+/* 导出失败要说出来：PNG 依赖浏览器解码 SVG，不是每个环境都能成。 */
+.dg-export-error { margin: 0 0 0 6px; font-size: var(--fs-11); color: var(--warn-ink); max-width: 320px; }
 .dg-save.busy { color: var(--warn-ink); }
 .dg-save.failed { color: var(--danger); }
 .dg-zoom { display: flex; align-items: center; gap: 2px; }
