@@ -124,9 +124,3 @@ export function checkTurnInvariants(turn: TeachTurn, files: Map<string, number>)
   return { applicable, failed, evidence };
 }
 
-/** 引用核验失守时给用户看的尾注。 */
-export function invariantTailNotice(verdict: TurnInvariantVerdict): string | undefined {
-  if (!verdict.failed.includes("reference-grounding")) return undefined;
-  // 尾注文本本身不能形似代码引用
-  return "\n\n⚠️ 本轮引用的代码位置未能核实，请以仓库实际内容为准。";
-}

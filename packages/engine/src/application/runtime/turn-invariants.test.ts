@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkTurnInvariants, invariantTailNotice, scoreReferences, screenNotice, screenReply, type TeachTurn } from "./turn-invariants.js";
+import { checkTurnInvariants, scoreReferences, screenNotice, screenReply, type TeachTurn } from "./turn-invariants.js";
 
 const FILES = new Map([
   ["src/graph/builder.py", 10],
@@ -55,18 +55,6 @@ describe("运行期运行时复检（同样的两条在回合收尾判）", () =
     }
   });
 
-  it("尾部明示只在引用失守时出现，且它自己不含任何引用形态的串（否则回放同一份文本会被二次判分）", () => {
-    const failing = checkTurnInvariants(turn({ answer: "见 src/graph/ghost.py:8，为什么？" }), files);
-    const notice = invariantTailNotice(failing);
-    expect(notice).toContain("未能核实");
-    expect(notice).toContain("未能");
-    expect(scoreReferences([notice ?? ""], files).total).toBe(0);
-    // 幂等：把加了明示的文本再判一遍，结论不变、也不会新长出问题
-    const again = checkTurnInvariants(turn({ answer: `${"见 src/graph/ghost.py:8，为什么？"}${notice}` }), files);
-    expect(again.failed).toEqual(["reference-grounding"]);
-    const styleOnly = checkTurnInvariants(turn({ answer: "这里没有问句" }), files);
-    expect(invariantTailNotice(styleOnly)).toBeUndefined();
-  });
 });
 
 /** 出字前的本地过筛：既不漏筛密钥，也不误改正常讲代码的回复。 */

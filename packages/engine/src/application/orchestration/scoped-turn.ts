@@ -2,7 +2,7 @@ import type { ChatScope } from "@codebase-tutor/contract";
 
 import { externalToolSurface } from "../../adapter/outbound/integrations/clients.js";
 import { listSkills, readSkill, skillsBriefing, listSkillFiles } from "../../adapter/outbound/integrations/skills.js";
-import { checkTurnInvariants, invariantTailNotice, screenReply } from "../runtime/turn-invariants.js";
+import { checkTurnInvariants, screenReply } from "../runtime/turn-invariants.js";
 import { dedupeFileReads, fileReadAuditPayload } from "../../source/read-file.js";
 import { codeSearchAuditPayload } from "../../source/search-code.js";
 import { skillReadAuditPayload, type ExternalToolContext, type SkillsToolContext } from "../../source/tools/types.js";
@@ -61,11 +61,11 @@ export function recheckTurn(input: {
     // 过筛只记数量与样例，不记原文。
     masked_secrets: screened.secrets || null
   }, input.sessionId);
-  const notice = `${screenNotice(screened) ?? ""}${invariantTailNotice(verdict) ?? ""}`;
+  const notice = screenNotice(screened) ?? "";
   return { answer: notice ? `${screened.text}${notice}` : screened.text, failed: verdict.failed };
 }
 
-/** map_chat 回合的统一收尾：复检 → 正文落库 → 审计线，三处读同一份文本。 */
+/** map_chat 回合的统一收尾：复检（只记 journal，不改正文）→ 正文落库 → 审计线。 */
 export function finishMapChatTurn(repository: ImportedRepository, provider: LlmProvider, threadId: string | undefined, question: string, result: ScopedChatResult): void {
   const journal = repository.audit;
   // 中断的回合没有成品：不复检、不落正文，但已经发生的账照记。

@@ -61,7 +61,7 @@ describe("代码问答工作区（SSE）", () => {
     const failed = String(fx.lastEvent("turn_invariant").payload.failed);
     expect(failed).toContain("reference-grounding");
 
-    expect(reply).toContain(TAIL);
+    expect(reply).not.toContain(TAIL);
     expect(deltasOf(events)).toBe(reply);
     expect(fx.assistantMessage(sessionId).content).toBe(reply);
     expect(fx.lastEvent("turn_text").payload.answer).toBe(reply);

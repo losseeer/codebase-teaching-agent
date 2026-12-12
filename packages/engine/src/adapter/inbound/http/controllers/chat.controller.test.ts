@@ -184,7 +184,7 @@ describe("架构全景工作区（SSE）", () => {
     expect(invariant.payload.failed).toBe("reference-grounding");
     expect(String(invariant.payload.evidence)).toContain("src/ghost.ts");
 
-    expect(reply).toContain(TAIL);
+    expect(reply).not.toContain(TAIL);
     expect(fx.assistantMessage(threadId).content).toBe(reply);
     expect(fx.lastEvent("turn_text").payload.answer).toBe(reply);
   });
@@ -330,7 +330,7 @@ describe("练习答疑工作区（SSE）", () => {
     const events = sseEvents(response.payload);
     const reply = String(doneEvent(events).reply);
 
-    expect(reply).toContain(TAIL);
+    expect(reply).not.toContain(TAIL);
     expect(deltasOf(events)).toBe(reply);
     expect(fx.assistantMessage(threadId).content).toBe(reply);
     expect(fx.lastEvent("turn_invariant").payload.failed).toBe("reference-grounding");

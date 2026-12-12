@@ -20,7 +20,7 @@ import { readMessages } from "../../outbound/persistence/chat-store.js";
 export const MAIN_FILE = "src/main.ts";
 /** 默认助手正文：含问句与仓内真引用。 */
 export const OK_REPLY = `先看 ${MAIN_FILE}:3 的 registerOrder，你觉得哪一步会先执行？`;
-/** 回复尾注里的标记词。 */
+/** 已移除的尾注标记词：断言它不再出现在回复里。 */
 export const TAIL = "未能核实";
 
 export async function waitFor(predicate: () => boolean, why: string, timeoutMs = 8_000): Promise<void> {
