@@ -101,7 +101,7 @@ export function overviewSystemPrompt(input: OverviewPromptInput): string {
     ...profileLines(input.profile),
     "",
     "【输出格式】",
-    `${OUTPUT_RULES}可以提出 1 个值得学习者进一步验证的问题。`
+    OUTPUT_RULES
   ].join("\n");
 }
 
