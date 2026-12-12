@@ -4,6 +4,7 @@ import { join, resolve, sep } from "node:path";
 import { unzipSync } from "fflate";
 
 import { skillsFs } from "../../infrastructure/composition-root.js";
+import { diffLines, hunksOf, readLines, type SkillDiffReport, type SkillFileDiff } from "./skill-diff.js";
 
 const NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const MAX_FILE = 100_000;
@@ -154,6 +155,37 @@ export function uploadSkillUseCase(name: string, fileName: string, base64: strin
       writeFileSync(target, content);
     }
     return { ok: true, value: { files: skillsFs.listSkillFiles(name, [userRoot()]) } };
+  } catch (error) {
+    return { ok: false, error: message(error) };
+  }
+}
+
+/** 与出厂版本的逐文件行级差异；界面常驻显示，不需要点按钮触发。 */
+export function skillDiffUseCase(name: string): SkillResult<SkillDiffReport> {
+  try {
+    const dir = skillDir(name);
+    const source = skillsFs.bundledSkillSource();
+    const bundledDir = source ? join(source, name) : "";
+    const bundled = Boolean(bundledDir) && existsSync(bundledDir);
+    const ownFiles = existsSync(dir) ? Object.keys(skillsFs.skillContentHashes(dir)) : [];
+    if (!bundled) {
+      return { ok: true, value: { bundled: false, files: ownFiles.map((file) => ({ file, status: "added" as const, hunks: [readLines(join(dir, file)).map((text) => ({ kind: "add" as const, text }))] })) } };
+    }
+    const expected = Object.keys(skillsFs.skillContentHashes(bundledDir));
+    const files: SkillFileDiff[] = [];
+    for (const file of expected) {
+      const before = readLines(join(bundledDir, file));
+      if (!ownFiles.includes(file)) {
+        files.push({ file, status: "removed", hunks: [before.map((text) => ({ kind: "del", text }))] });
+        continue;
+      }
+      const hunks = hunksOf(diffLines(before, readLines(join(dir, file))));
+      if (hunks.length) files.push({ file, status: "modified", hunks });
+    }
+    for (const file of ownFiles.filter((item) => !expected.includes(item))) {
+      files.push({ file, status: "added", hunks: [readLines(join(dir, file)).map((text) => ({ kind: "add", text }))] });
+    }
+    return { ok: true, value: { bundled: true, files } };
   } catch (error) {
     return { ok: false, error: message(error) };
   }

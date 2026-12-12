@@ -6,7 +6,7 @@ import { restoreSkillsUseCase } from "../../../../application/use-case/integrati
 import { profilePath, readProfile, writeProfile } from "../../../outbound/profile.js";
 import { readMcpConfigUseCase, saveMcpConfigUseCase } from "../../../../application/use-case/mcp.js";
 import { editTextUseCase } from "../../../../application/use-case/text-edit.js";
-import { createSkillUseCase, deleteSkillUseCase, listSkillsUseCase, readSkillUseCase, uploadSkillUseCase, writeSkillUseCase, type SkillResult } from "../../../../application/use-case/skills.js";
+import { createSkillUseCase, deleteSkillUseCase, listSkillsUseCase, readSkillUseCase, skillDiffUseCase, uploadSkillUseCase, writeSkillUseCase, type SkillResult } from "../../../../application/use-case/skills.js";
 import { profileChatUseCase } from "../../../../application/use-case/profile.js";
 import { activateProfileUseCase, captureCurrentProfileUseCase, deleteProfileUseCase, listProfilesUseCase, saveProfileUseCase, testProfileUseCase, type ProfileFailure } from "../../../../application/use-case/profiles.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -111,6 +111,9 @@ export function registerSettingsRoutes(app: FastifyInstance): void {
   });
   app.delete<{ Params: { name: string } }>("/api/skills/:name", async (request, reply) =>
     skillResult(reply, deleteSkillUseCase(request.params.name)));
+  // 与出厂版本的差异：界面常驻展示，不需要用户点按钮
+  app.get<{ Params: { name: string } }>("/api/skills/:name/diff", async (request, reply) =>
+    skillResult(reply, skillDiffUseCase(request.params.name)));
 
   // MCP 服务：只接本地 command；保存前校验结构并重置外部工具缓存
   app.get("/api/mcp/config", async () => readMcpConfigUseCase());

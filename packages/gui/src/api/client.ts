@@ -203,6 +203,23 @@ export interface SkillItem {
   files: string[];
 }
 
+/** 与出厂版本的逐行差异（界面常驻显示）。 */
+export interface SkillDiffLine {
+  kind: "same" | "add" | "del";
+  text: string;
+}
+
+export interface SkillFileDiff {
+  file: string;
+  status: "added" | "removed" | "modified";
+  hunks: SkillDiffLine[][];
+}
+
+export interface SkillDiff {
+  bundled: boolean;
+  files: SkillFileDiff[];
+}
+
 export interface McpConfigView {
   path: string;
   text: string;
@@ -268,6 +285,7 @@ export const api = {
   updateLlmSettings: (partial: LlmSettingsPatch) => request<LlmSettings>("/api/llm/settings", { method: "PUT", body: JSON.stringify(partial) }),
   getSkills: () => request<{ skills: SkillItem[] }>("/api/skills"),
   readSkill: (name: string) => request<{ text: string; files: string[] }>(`/api/skills/${encodeURIComponent(name)}`),
+  skillDiff: (name: string) => request<SkillDiff>(`/api/skills/${encodeURIComponent(name)}/diff`),
   writeSkill: (name: string, text: string) => request<{ files: string[] }>(`/api/skills/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ text }) }),
   createSkill: (name: string) => request<{ text: string; files: string[] }>("/api/skills", { method: "POST", body: JSON.stringify({ name }) }),
   uploadSkill: (name: string, fileName: string, base64: string) => request<{ files: string[] }>("/api/skills/upload", { method: "POST", body: JSON.stringify({ name, fileName, base64 }) }),

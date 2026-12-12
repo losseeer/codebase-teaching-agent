@@ -1,17 +1,50 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 
-import { api, type SkillItem } from "../api/client";
+import { api, type SkillDiff, type SkillItem } from "../api/client";
 import { failureText, showToast, toastFailure } from "../ui/toast";
 import { DangerDialog } from "../ui/DangerDialog";
 import { Icon } from "../ui/icons";
 import { useModalLayer } from "../ui/modalLayer";
 
 /** 用户技能：出厂技能也可直接编辑，写前由引擎留 .bak；支持 .md / .zip 上传与 LLM 润色。 */
+/** 与出厂版本的行级差异：常驻在编辑器下方，改完保存后自动刷新。 */
+function SkillDiffPanel({ diff }: { diff: SkillDiff | undefined }): ReactElement | null {
+  if (!diff) return null;
+  const summary = !diff.bundled
+    ? "出厂包里没有这一份，属于自建技能"
+    : diff.files.length
+      ? `${diff.files.length} 个文件与出厂不同`
+      : "与出厂版本一致";
+  return (
+    <section className="skill-diff" aria-label="与出厂版本的差异">
+      <div className="skill-diff-head"><b>与出厂版本的差异</b><span className="fs-11 faint">{summary}</span></div>
+      {diff.files.map((file) => (
+        <div key={file.file} className="skill-diff-file">
+          <div className="skill-diff-name">
+            {file.file}
+            <span className={`skill-diff-badge ${file.status}`}>{STATUS_TEXT[file.status]}</span>
+          </div>
+          {file.hunks.map((hunk, at) => (
+            <pre key={at} className="skill-diff-hunk">
+              {hunk.map((line, index) => (
+                <span key={index} className={`skill-diff-line ${line.kind}`}>{`${line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}${line.text}\n`}</span>
+              ))}
+            </pre>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+const STATUS_TEXT = { added: "用户新增", removed: "用户删除", modified: "已修改" } as const;
+
 export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement {
   const [skills, setSkills] = useState<SkillItem[]>([]);
   const [active, setActive] = useState("");
   const [text, setText] = useState("");
   const [files, setFiles] = useState<string[]>([]);
+  const [diff, setDiff] = useState<SkillDiff | undefined>(undefined);
   const [name, setName] = useState("");
   const [ask, setAsk] = useState("");
   const [error, setError] = useState("");
@@ -26,12 +59,14 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
     const target = select ?? (active || next.skills[0]?.name) ?? "";
     setActive(target);
     if (target) {
-      const skill = await api.readSkill(target);
+      const [skill, compared] = await Promise.all([api.readSkill(target), api.skillDiff(target)]);
       setText(skill.text);
       setFiles(skill.files);
+      setDiff(compared);
     } else {
       setText("");
       setFiles([]);
+      setDiff(undefined);
     }
   };
 
@@ -105,6 +140,7 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
             <section className="skills-editor">
               <textarea className="text-input profile-editor" value={text} spellCheck={false} aria-label="SKILL.md 正文" onChange={(event) => setText(event.target.value)} />
               <p className="field-note">附属文件：{files.filter((item) => item !== "SKILL.md").join("、") || "无"}</p>
+              <SkillDiffPanel diff={diff} />
               <div className="profile-ask">
                 <input className="text-input" value={ask} placeholder="让 agent 改，例如：把步骤精简成 3 步" aria-label="对技能说一句话" onChange={(event) => setAsk(event.target.value)} />
                 {/* 一个发送口：空输入 = 润色全文，有输入 = 按指令改 */}
