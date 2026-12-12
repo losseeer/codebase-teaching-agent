@@ -3,8 +3,6 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { dirname, join, resolve, sep } from "node:path";
 import { unzipSync } from "fflate";
 
-import { EXERCISE_SKILL, checkSkill } from "../../exercises/skill-check.js";
-
 import { skillsFs } from "../../infrastructure/composition-root.js";
 import { diffLines, hunksOf, readLines, type SkillDiffReport, type SkillFileDiff } from "./skill-diff.js";
 
@@ -64,11 +62,16 @@ export function listSkillsUseCase(): SkillItem[] {
   });
 }
 
-/** 可编辑的附属文件：顶层 SKILL.md 或顶层小写名 .md/.json；不接子目录与备份。 */
-const FILE_NAME = /^(SKILL\.md|[a-z0-9][a-z0-9_-]{0,39}\.(md|json))$/;
+/** 可编辑文件：相对路径，每段小写字母/数字/连字符/下划线，末段 .md/.json，最多五层。 */
+const SEGMENT = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const FILE_NAME = /^[a-z0-9][a-z0-9_-]{0,39}\.(md|json)$/;
 
 function skillFilePath(name: string, file: string): string {
-  if (!FILE_NAME.test(file) || file.includes("__")) throw new Error("文件名不合规：顶层 .md / .json，小写字母、数字、连字符、下划线，≤40 字");
+  const parts = file.split("/");
+  const last = parts.at(-1)!;
+  const valid = (file === "SKILL.md" && parts.length === 1)
+    || (parts.length <= 5 && parts.slice(0, -1).every((part) => SEGMENT.test(part)) && FILE_NAME.test(last));
+  if (!valid || parts.some((part) => part.includes(".bak-"))) throw new Error("文件名不合规：相对路径，每段小写字母/数字/连字符/下划线，末段 .md/.json，≤5 层");
   const dir = skillDir(name);
   const path = resolve(dir, file);
   if (!path.startsWith(dir + sep)) throw new Error("文件路径越界");
@@ -76,7 +79,7 @@ function skillFilePath(name: string, file: string): string {
 }
 
 function checkSyntax(file: string, text: string): void {
-  if (file.endsWith(".json")) {
+  if (file.endsWith(".json") && text.trim()) {
     try { JSON.parse(text); } catch { throw new Error(`${file} 不是合法 JSON，改正后再保存`); }
   }
 }
@@ -220,19 +223,6 @@ export function skillDiffUseCase(name: string): SkillResult<SkillDiffReport> {
       files.push({ file, status: "added", hunks: [readLines(join(dir, file)).map((text) => ({ kind: "add", text }))] });
     }
     return { ok: true, value: { bundled: true, files } };
-  } catch (error) {
-    return { ok: false, error: message(error) };
-  }
-}
-
-/** 显式校验一份技能：语法问题保存时已挡住，这里查内容与考点表是否完整。 */
-export function verifySkillUseCase(name: string): SkillResult<{ errors: string[]; warnings: string[] }> {
-  try {
-    const bodyOf = (skill: string, file = "SKILL.md"): string | undefined => {
-      if (skill !== name) return undefined;
-      try { return readFileSync(skillFilePath(name, file), "utf8"); } catch { return undefined; }
-    };
-    return { ok: true, value: checkSkill(bodyOf, { name, strict: name === EXERCISE_SKILL }) };
   } catch (error) {
     return { ok: false, error: message(error) };
   }

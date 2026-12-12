@@ -36,6 +36,38 @@ function SkillDiffPanel({ diff, onPick }: { diff: SkillDiff | undefined; onPick:
   );
 }
 
+/** 技能文件树：按相对路径分组，多级目录用缩进表达；点文件名切到那份正文。 */
+function SkillFileTree({ files, active, dirty, onPick, onNew }: {
+  files: string[];
+  active: string;
+  dirty: boolean;
+  onPick: (file: string) => void;
+  onNew: () => void;
+}): ReactElement {
+  const groups = new Map<string, string[]>();
+  for (const file of files) {
+    const at = file.lastIndexOf("/");
+    const dir = at < 0 ? "" : file.slice(0, at);
+    const list = groups.get(dir);
+    if (list) list.push(file);
+    else groups.set(dir, [file]);
+  }
+  return (
+    <nav className="skill-file-tree" aria-label="技能文件">
+      <div className="skill-file-tree-head"><span>文件 {files.length}</span><button type="button" title="新建文件" aria-label="新建文件" onClick={onNew}>＋</button></div>
+      {[...groups].map(([dir, members]) => (
+        <div key={dir}>
+          {dir ? <div className="skill-file-tree-dir" title={dir}>{dir}/</div> : null}
+          {members.map((file) => (
+            <button key={file} type="button" className={`skill-file-tree-item${file === active ? " active" : ""}${file === active && dirty ? " dirty" : ""}`}
+              onClick={() => onPick(file)} title={file}>{file.slice(dir ? dir.length + 1 : 0)}</button>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
 const STATUS_TEXT = { added: "用户新增", removed: "用户删除", modified: "已修改" } as const;
 
 /** 用户技能：出厂技能也可编辑，写前由引擎留 .bak；技能内可新建文件，支持上传与润色。 */
@@ -46,7 +78,6 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
   const [text, setText] = useState("");
   const [files, setFiles] = useState<string[]>([]);
   const [diff, setDiff] = useState<SkillDiff | undefined>(undefined);
-  const [checked, setChecked] = useState<{ errors: string[]; warnings: string[] } | undefined>(undefined);
   const [dirty, setDirty] = useState(false);
   const [newFile, setNewFile] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -69,7 +100,6 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
     setActive(target);
     setActiveFile(picked);
     setDirty(false);
-    setChecked(undefined);
     if (target) {
       const [skill, compared] = await Promise.all([api.readSkillFile(target, picked), api.skillDiff(target)]);
       setText(skill.text);
@@ -96,7 +126,7 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
   const select = (skill: SkillItem): void => { if (!leave()) return; void run(async () => { await load(skill.name); }); };
   const pickFile = (file: string): void => {
     if (file === activeFile || !leave()) return;
-    void run(async () => { setActiveFile(file); setText((await api.readSkillFile(active, file)).text); setDirty(false); setChecked(undefined); });
+    void run(async () => { setActiveFile(file); setText((await api.readSkillFile(active, file)).text); setDirty(false); });
   };
   const save = (): void => { void run(async () => {
     if (activeFile === "SKILL.md") await api.writeSkill(active, text);
@@ -112,11 +142,6 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
     setShowNew(false);
     showToast(`已新建 ${file}`);
     await load(active, file);
-  }); };
-  const verify = (): void => { void run(async () => {
-    const result = await api.verifySkill(active);
-    setChecked(result);
-    showToast(result.errors.length ? `发现 ${result.errors.length} 个问题` : "校验通过");
   }); };
   const create = (): void => { void run(async () => {
     const created = await api.createSkill(name.trim());
@@ -178,18 +203,11 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
               </div>
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={restore}>恢复出厂</button>
             </aside>
+            <SkillFileTree files={files} active={activeFile} dirty={dirty} onPick={pickFile} onNew={() => setShowNew(true)} />
             <section className="skills-editor">
-              <div className="skill-file-tabs" role="tablist" aria-label="技能文件">
-                {files.map((file) => (
-                  <button key={file} type="button" role="tab" aria-selected={file === activeFile}
-                    className={`skill-file-tab${file === activeFile ? " active" : ""}${file === activeFile && dirty ? " dirty" : ""}`}
-                    onClick={() => pickFile(file)}>{file}</button>
-                ))}
-                <button type="button" className="skill-file-add" title="在技能里新建文件" aria-label="新建文件" disabled={!active} onClick={() => setShowNew(true)}>＋</button>
-              </div>
               {showNew ? (
                 <div className="skill-new-file">
-                  <input className="text-input" value={newFile} placeholder="文件名，如 notes.md" aria-label="新文件名" spellCheck={false}
+                  <input className="text-input" value={newFile} placeholder="相对路径，如 refs/notes.md" aria-label="新文件名" spellCheck={false}
                     onChange={(event) => setNewFile(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && newFile.trim()) makeFile(); }} />
                   <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !newFile.trim()} onClick={makeFile}>创建</button>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setShowNew(false); setNewFile(""); }}>取消</button>
@@ -197,20 +215,12 @@ export function SkillsDialog({ onClose }: { onClose: () => void }): ReactElement
               ) : null}
               <textarea className="text-input profile-editor" value={text} spellCheck={false} aria-label={`${activeFile} 正文`} onChange={(event) => { setText(event.target.value); setDirty(true); }} />
               <SkillDiffPanel diff={diff} onPick={pickFile} />
-              {checked ? (
-                <div className={`skill-check-result${checked.errors.length ? " bad" : ""}`}>
-                  <b>校验结果</b>
-                  <span>{checked.errors.length ? checked.errors.join("；") : "通过"}</span>
-                  {checked.warnings.length ? <span className="faint">{checked.warnings.join("；")}</span> : null}
-                </div>
-              ) : null}
               <div className="profile-ask">
                 <input className="text-input" value={ask} placeholder="让 agent 改，例如：把步骤精简成 3 步" aria-label="对技能说一句话" onChange={(event) => setAsk(event.target.value)} />
                 {/* 一个发送口：空输入 = 润色全文，有输入 = 按指令改 */}
                 <button type="button" className="send-btn" aria-label="发送" title="发送" disabled={busy || !text.trim()} onClick={() => polish(ask.trim() || undefined)}>
                   <Icon name="send" />
                 </button>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !active} onClick={verify}>校验</button>
               </div>
               {error ? <div className="banner banner-danger"><span className="banner-text">{error}</span></div> : null}
             </section>

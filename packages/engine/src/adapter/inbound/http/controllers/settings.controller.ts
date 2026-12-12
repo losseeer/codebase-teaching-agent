@@ -6,7 +6,7 @@ import { restoreSkillsUseCase } from "../../../../application/use-case/integrati
 import { profilePath, readProfile, writeProfile } from "../../../outbound/profile.js";
 import { readMcpConfigUseCase, saveMcpConfigUseCase } from "../../../../application/use-case/mcp.js";
 import { editTextUseCase } from "../../../../application/use-case/text-edit.js";
-import { createSkillFileUseCase, createSkillUseCase, deleteSkillUseCase, listSkillsUseCase, readSkillUseCase, skillDiffUseCase, uploadSkillUseCase, verifySkillUseCase, writeSkillUseCase, type SkillResult } from "../../../../application/use-case/skills.js";
+import { createSkillFileUseCase, createSkillUseCase, deleteSkillUseCase, listSkillsUseCase, readSkillUseCase, skillDiffUseCase, uploadSkillUseCase, writeSkillUseCase, type SkillResult } from "../../../../application/use-case/skills.js";
 import { profileChatUseCase } from "../../../../application/use-case/profile.js";
 import { activateProfileUseCase, captureCurrentProfileUseCase, deleteProfileUseCase, listProfilesUseCase, saveProfileUseCase, testProfileUseCase, type ProfileFailure } from "../../../../application/use-case/profiles.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -125,9 +125,6 @@ export function registerSettingsRoutes(app: FastifyInstance): void {
     if (typeof request.body?.file !== "string") return reply.code(400).send({ error: "file 必须是字符串" });
     return skillResult(reply, createSkillFileUseCase(request.params.name, request.body.file));
   });
-  // 显式校验：语法在保存时已挡住，这里查考点表与配置结构
-  app.post<{ Params: { name: string } }>("/api/skills/:name/verify", async (request, reply) =>
-    skillResult(reply, verifySkillUseCase(request.params.name)));
 
   // MCP 服务：只接本地 command；保存前校验结构并重置外部工具缓存
   app.get("/api/mcp/config", async () => readMcpConfigUseCase());

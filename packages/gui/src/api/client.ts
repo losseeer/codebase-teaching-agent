@@ -288,7 +288,6 @@ export const api = {
   readSkillFile: (name: string, file: string) => request<{ text: string; files: string[] }>(`/api/skills/${encodeURIComponent(name)}/files/${encodeURIComponent(file)}`),
   writeSkillFile: (name: string, file: string, text: string) => request<{ files: string[] }>(`/api/skills/${encodeURIComponent(name)}/files/${encodeURIComponent(file)}`, { method: "PUT", body: JSON.stringify({ text }) }),
   createSkillFile: (name: string, file: string) => request<{ files: string[] }>(`/api/skills/${encodeURIComponent(name)}/files`, { method: "POST", body: JSON.stringify({ file }) }),
-  verifySkill: (name: string) => request<{ errors: string[]; warnings: string[] }>(`/api/skills/${encodeURIComponent(name)}/verify`, { method: "POST" }),
   skillDiff: (name: string) => request<SkillDiff>(`/api/skills/${encodeURIComponent(name)}/diff`),
   writeSkill: (name: string, text: string) => request<{ files: string[] }>(`/api/skills/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ text }) }),
   createSkill: (name: string) => request<{ text: string; files: string[] }>("/api/skills", { method: "POST", body: JSON.stringify({ name }) }),
