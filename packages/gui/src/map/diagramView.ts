@@ -38,8 +38,6 @@ export const ORIGIN_SHORT: Record<DiagramEdgeOrigin, string> = {
   inferred: "模型推断"
 };
 
-export const EDGE_ORIGINS = Object.keys(ORIGIN_SHORT) as DiagramEdgeOrigin[];
-
 /** 坏串原样返回，不编一个时间。 */
 export function relativeTime(iso: string): string {
   const at = Date.parse(iso);

@@ -4,7 +4,6 @@ import type { DiagramBody } from "@codebase-tutor/domain";
 import {describe, expect, it } from "vitest";
 import {
   DEFAULT_VIEW,
-  EDGE_ORIGINS,
   NODE_H,
   NODE_W,
   ORIGIN_SHORT,
@@ -223,13 +222,6 @@ describe("读数不许编", () => {
     const long = notePreview(`${"字".repeat(50)}`);
     expect(long.length).toBe(43);
     expect(long.endsWith("…")).toBe(true);
-  });
-});
-
-describe("边级可信度的说法只有一份", () => {
-  it("词表与三档枚举对齐：新增一档而这里没补措辞就红", () => {
-    expect(EDGE_ORIGINS).toEqual(Object.keys(ORIGIN_SHORT));
-    for (const origin of EDGE_ORIGINS) expect(ORIGIN_SHORT[origin].length).toBeGreaterThan(0);
   });
 });
 

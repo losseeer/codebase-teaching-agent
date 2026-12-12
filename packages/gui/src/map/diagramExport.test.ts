@@ -49,7 +49,7 @@ describe("SVG 导出", () => {
     expect(artifact.svg).toContain("事件消费");
     expect(artifact.svg).toContain("接入层");
     expect(artifact.svg).toContain("<path");
-    expect(artifact.svg).toContain("marker-end=\"url(#arrow-static)\"");
+    expect(artifact.svg).toContain('marker-end="url(#arrow)"');
     expect(artifact.svg, "标题与统计要写在图里").toContain("节点 2 · 依赖 1 · 分组 1");
     // 分组框按成员包围盒重算（左上 -16,-24），负坐标要被平移进来：32-(-16)=48、64+32-(-24)=120
     expect(artifact.svg, "负坐标要被平移进画布").toContain('transform="translate(48 120)"');
@@ -107,9 +107,9 @@ describe("SVG 导出", () => {
       boxes: boxesOf([["a", 160, 56], ["b", 160, 56]]),
       measure: estimateText
     });
-    expect(artifact.svg).toContain('stroke="#B45309"');
+    expect(artifact.svg).toContain('stroke="#8BA39A"');
     expect(artifact.svg).not.toContain('stroke-dasharray="6 5"');
-    expect(artifact.svg).toContain("url(#arrow-inferred)");
+    expect(artifact.svg).toContain('marker-end="url(#arrow)"');
   });
 });
 
@@ -136,13 +136,11 @@ describe("Mermaid 导出", () => {
     expect(mmd.match(/end/g)?.length).toBe(1);
   });
 
-  it("边按 origin 分实线与虚线，并按序号着色", () => {
+  it("边统一实线与同一墨色，按序号着色", () => {
     const mmd = bodyToMermaid({ name: "图", body: mermaidBody, boxes: new Map() });
     expect(mmd).toContain("na --> nb");
-    expect(mmd).toContain("nb -.-> nc");
-    expect(mmd).toContain("linkStyle 0 stroke:#15803D");
-    expect(mmd).toContain("linkStyle 1 stroke:#B45309");
-    expect(mmd.match(/linkStyle/g)?.length).toBe(2);
+    expect(mmd, "推断边不再画虚线").toContain("nb --> nc");
+    expect(mmd.match(/linkStyle \d stroke:#8BA39A/g)?.length).toBe(2);
   });
 
   it("便签用旁注形，与模块的圆角矩形区分", () => {

@@ -6,7 +6,7 @@ import type { DiagramPosition, DiagramWarning, SaveState } from "../api/client";
 import { Icon } from "../ui/icons";
 import { InlineName, PopMenu, type MenuItem } from "../ui/PopMenu";
 import {
-  DEFAULT_VIEW, EDGE_ORIGINS, ORIGIN_SHORT, ZOOM_MAX, ZOOM_MIN,
+  DEFAULT_VIEW, ORIGIN_SHORT, ZOOM_MAX, ZOOM_MIN,
   boundsOf, edgeClusters, edgeGeometry, fitView, groupMembers, groupRects, notePreview, relativeTime, safeFileName, subLineOf, versionTime, worldSizeOf, zoomAt,
   type EdgeCluster, type EdgeGeometry, type NodeBoxes, type Size, type View
 } from "./diagramView";
@@ -486,11 +486,9 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
           <div className="dg-world" style={{ width: world.w, height: world.h, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
             <svg className="dg-edges" width={world.w} height={world.h} viewBox={`0 0 ${world.w} ${world.h}`} aria-hidden="true">
               <defs>
-                {EDGE_ORIGINS.map((origin) => (
-                  <marker key={origin} id={`dg-arrow-${origin}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                    <path className={`edge-${origin}`} d="M 0 0 L 10 5 L 0 10 z" />
-                  </marker>
-                ))}
+                <marker id="dg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path className="dg-arrow-head" d="M 0 0 L 10 5 L 0 10 z" />
+                </marker>
               </defs>
               {renderedBody?.edges.map((edge) => {
                 const geometry = layout.edges.get(edge.id);
@@ -499,7 +497,7 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
                 return (
                   <g key={edge.id}>
                     <title>{`${ORIGIN_SHORT[edge.origin]}${edge.downgraded ? " · 依据偏弱" : ""}${merged > 0 ? ` · 另有 ${merged} 条同向依据，已合并成一条` : ""}`}</title>
-                    <path className={`dg-edge edge-${edge.origin}${focusId ? (edge.from === focusId || edge.to === focusId ? " focused" : " dimmed") : ""}`} d={geometry.d} markerEnd={`url(#dg-arrow-${edge.origin})`} />
+                    <path className={`dg-edge${focusId ? (edge.from === focusId || edge.to === focusId ? " focused" : " dimmed") : ""}`} d={geometry.d} markerEnd="url(#dg-arrow)" />
                   </g>
                 );
               })}
@@ -551,11 +549,6 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
                 <span className="faint">标灰的节点可在对话里让它改指</span>
               </p>
             ) : null}
-            <div className="dg-legend" title="边色表示这条关系的依据强弱">
-              {EDGE_ORIGINS.map((origin) => (
-                <span key={origin}><i className={`dot dot-${origin}`} aria-hidden />{ORIGIN_SHORT[origin]}</span>
-              ))}
-            </div>
           </div>
         </div>
         {drawer}

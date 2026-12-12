@@ -30,7 +30,8 @@ const GROUP_FILL = "#F6F7F9";
 const GROUP_BORDER = "#E1E4EA";
 const NOTE_FILL = "#FFFBEB";
 const NOTE_BORDER = "#D9C48A";
-const ORIGIN_INK: Record<DiagramEdge["origin"], string> = { static: "#15803D", code: "#1D4ED8", inferred: "#B45309" };
+/** 边色：与画布同一档弱墨色。依据强弱不进配色，靠悬停提示与抽屉。 */
+const EDGE_INK = "#8BA39A";
 /** 字体栈不带引号：属性值里出现裸引号会让整份 SVG 解析失败。 */
 const FONT_STACK = "-apple-system, PingFang SC, Microsoft YaHei, Segoe UI, sans-serif";
 
@@ -145,8 +146,7 @@ export function bodyToSvg(input: ExportInput & { measure?: TextMeasure }): SvgAr
   for (const edge of input.body.edges) {
     const drawn = layout.edges.get(edge.id);
     if (!drawn) continue;
-    const ink = ORIGIN_INK[edge.origin] ?? MUTED;
-    parts.push(`<path d="${drawn.d}" fill="none" stroke="${ink}" stroke-width="2" marker-end="url(#arrow-${edge.origin})"/>`);
+    parts.push(`<path d="${drawn.d}" fill="none" stroke="${EDGE_INK}" stroke-width="1.5" marker-end="url(#arrow)"/>`);
   }
   // 标记点：真交叉与多条汇入，统一画成实心黑点。
   for (const mark of layout.marks) parts.push(`<circle cx="${mark.x}" cy="${mark.y}" r="3" fill="${INK}"/>`);
@@ -174,9 +174,7 @@ export function bodyToSvg(input: ExportInput & { measure?: TextMeasure }): SvgAr
     }
   }
 
-  const markers = (Object.keys(ORIGIN_INK) as DiagramEdge["origin"][])
-    .map((origin) => `<marker id="arrow-${origin}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="${ORIGIN_INK[origin]}"/></marker>`)
-    .join("");
+  const markers = `<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="${EDGE_INK}"/></marker>`;
 
   const subtitle = `节点 ${input.body.nodes.length} · 依赖 ${input.body.edges.length} · 分组 ${input.body.groups.length}`;
   const svg = [
@@ -260,8 +258,8 @@ export function bodyToMermaid(input: ExportInput): string {
   for (const node of body.nodes) if (!grouped.has(node.id)) lines.push(`  ${blockOf(node)}`);
 
   body.edges.forEach((edge, index) => {
-    lines.push(`  ${mermaidId(edge.from)} ${edge.origin === "inferred" ? "-.->" : "-->"} ${mermaidId(edge.to)}`);
-    lines.push(`  linkStyle ${index} stroke:${ORIGIN_INK[edge.origin] ?? MUTED},stroke-width:2px`);
+    lines.push(`  ${mermaidId(edge.from)} --> ${mermaidId(edge.to)}`);
+    lines.push(`  linkStyle ${index} stroke:${EDGE_INK},stroke-width:1.5px`);
   });
   if (!body.nodes.length) lines.push("  %% 空图：没有任何节点");
   return `${lines.join("\n")}\n`;
