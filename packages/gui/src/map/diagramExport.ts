@@ -238,8 +238,43 @@ export function bodyToMarkdown(input: ExportInput): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** SVG 字符串 → PNG。浏览器里跑：先给 Image 解码，再按倍率光栅化。 */
-export async function svgToPng(artifact: SvgArtifact, scale = 2): Promise<Blob> {
+/** Mermaid 节点 id：只留字母数字下划线，加前缀避免以数字开头。 */
+const mermaidId = (id: string): string => `n${id.replace(/[^A-Za-z0-9_]/g, "_")}`;
+/** 标签里的引号与尖括号转成 Mermaid 实体；`<br/>` 留作换行。 */
+const mermaidText = (text: string): string => text.replace(/"/g, "#quot;").replace(/</g, "#lt;").replace(/>/g, "#gt;");
+
+/** 图的文本表示：分组转 subgraph，便签用旁注形，边按 origin 用实线/虚线并用 linkStyle 着色。 */
+export function bodyToMermaid(input: ExportInput): string {
+  const { body } = input;
+  const lines: string[] = ["flowchart LR"];
+  const labelOf = (node: DiagramNode): string => {
+    const sub = node.sub?.trim();
+    return sub ? `${mermaidText(node.label)}<br/>${mermaidText(sub)}` : mermaidText(node.label);
+  };
+  const blockOf = (node: DiagramNode): string => (node.kind === "note" ? `${mermaidId(node.id)}>"${labelOf(node)}"]` : `${mermaidId(node.id)}("${labelOf(node)}")`);
+
+  const grouped = new Set<string>();
+  for (const group of body.groups) {
+    const members = body.nodes.filter((node) => node.group === group.id);
+    if (!members.length) continue;
+    lines.push(`  subgraph ${mermaidId(group.id)}["${mermaidText(group.label)}"]`);
+    for (const node of members) {
+      lines.push(`    ${blockOf(node)}`);
+      grouped.add(node.id);
+    }
+    lines.push("  end");
+  }
+  for (const node of body.nodes) if (!grouped.has(node.id)) lines.push(`  ${blockOf(node)}`);
+
+  body.edges.forEach((edge, index) => {
+    lines.push(`  ${mermaidId(edge.from)} ${edge.origin === "inferred" ? "-.->" : "-->"} ${mermaidId(edge.to)}`);
+    lines.push(`  linkStyle ${index} stroke:${ORIGIN_INK[edge.origin] ?? MUTED},stroke-width:2px`);
+  });
+  if (!body.nodes.length) lines.push("  %% 空图：没有任何节点");
+  return `${lines.join("\n")}\n`;
+}
+
+/** SVG 字符串 → PNG。浏览器里跑：先给 Image 解码，再按倍率光栅化。 */export async function svgToPng(artifact: SvgArtifact, scale = 2): Promise<Blob> {
   const url = URL.createObjectURL(new Blob([artifact.svg], { type: "image/svg+xml;charset=utf-8" }));
   try {
     const image = new Image();

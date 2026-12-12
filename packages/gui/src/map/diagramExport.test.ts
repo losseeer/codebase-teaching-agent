@@ -1,7 +1,7 @@
 import type { DiagramBody } from "@codebase-tutor/domain";
 import { describe, expect, it } from "vitest";
 
-import { bodyToMarkdown, bodyToSvg, estimateText, type ExportInput } from "./diagramExport";
+import { bodyToMarkdown, bodyToMermaid, bodyToSvg, estimateText, type ExportInput } from "./diagramExport";
 import type { NodeBoxes } from "./diagramView";
 
 /** 导出是纯函数：尺寸与折行都由传入的 boxes 与 measure 决定，测试不碰 DOM。 */
@@ -108,6 +108,51 @@ describe("SVG 导出", () => {
     });
     expect(artifact.svg).toContain('stroke-dasharray="6 5"');
     expect(artifact.svg).toContain("url(#arrow-inferred)");
+  });
+});
+
+describe("Mermaid 导出", () => {
+  const mermaidBody = body({
+    groups: [{ id: "g1", label: "接入层", x: 0, y: 0, w: 200, h: 120 }],
+    nodes: [
+      { id: "a", kind: "module", label: "跳转服务", sub: "入口", x: 0, y: 0, group: "g1" },
+      { id: "b", kind: "module", label: '事件消费 "listener"', x: 300, y: 0 },
+      { id: "c", kind: "note", label: "待确认", x: 300, y: 120 }
+    ],
+    edges: [
+      { id: "e1", from: "a", to: "b", origin: "static" },
+      { id: "e2", from: "b", to: "c", origin: "inferred" }
+    ]
+  });
+
+  it("分组转 subgraph，组员在组内声明，组外节点在顶层", () => {
+    const mmd = bodyToMermaid({ name: "图", body: mermaidBody, boxes: new Map() });
+    expect(mmd.startsWith("flowchart LR")).toBe(true);
+    expect(mmd).toContain('subgraph ng1["接入层"]');
+    expect(mmd, "组员缩进在 subgraph 内").toContain('    na("跳转服务<br/>入口")');
+    expect(mmd, "组外节点不缩进").toContain('  nb("事件消费 #quot;listener#quot;")');
+    expect(mmd.match(/end/g)?.length).toBe(1);
+  });
+
+  it("边按 origin 分实线与虚线，并按序号着色", () => {
+    const mmd = bodyToMermaid({ name: "图", body: mermaidBody, boxes: new Map() });
+    expect(mmd).toContain("na --> nb");
+    expect(mmd).toContain("nb -.-> nc");
+    expect(mmd).toContain("linkStyle 0 stroke:#15803D");
+    expect(mmd).toContain("linkStyle 1 stroke:#B45309");
+    expect(mmd.match(/linkStyle/g)?.length).toBe(2);
+  });
+
+  it("便签用旁注形，与模块的圆角矩形区分", () => {
+    const mmd = bodyToMermaid({ name: "图", body: mermaidBody, boxes: new Map() });
+    expect(mmd).toContain('nc>"待确认"]');
+    expect(mmd).toContain('nb("事件消费');
+  });
+
+  it("空图不崩，留一行注释", () => {
+    const mmd = bodyToMermaid({ name: "空图", body: { groups: [], nodes: [], edges: [] }, boxes: new Map() });
+    expect(mmd.startsWith("flowchart LR")).toBe(true);
+    expect(mmd).toContain("空图：没有任何节点");
   });
 });
 

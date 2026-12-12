@@ -10,7 +10,7 @@ import {
   boundsOf, edgeOffsets, edgePoints, fitView, groupMembers, groupRects, notePreview, relativeTime, safeFileName, sameBandLanes, subLineOf, versionTime, worldSizeOf, zoomAt,
   type NodeBoxes, type Size, type View
 } from "./diagramView";
-import { bodyToMarkdown, bodyToSvg, canvasMeasure, svgToPng } from "./diagramExport";
+import { bodyToMarkdown, bodyToMermaid, bodyToSvg, canvasMeasure, svgToPng } from "./diagramExport";
 
 /**
   画图工作区的画布列：界面只拖动与改名，结构改动仅经 agent 的 set_diagram，本列请求全是本地读写。
@@ -425,6 +425,12 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
     download(new Blob([bodyToMarkdown({ name: diagram.name, body: diagram.body, boxes: measured })], { type: "text/markdown;charset=utf-8" }), "md");
   };
 
+  const exportMermaid = (): void => {
+    if (!diagram) return;
+    setExportError("");
+    download(new Blob([bodyToMermaid({ name: diagram.name, body: diagram.body, boxes: measured })], { type: "text/plain;charset=utf-8" }), "mmd");
+  };
+
   return (
     <div className="map-main">
       <div className="dg-toolbar">
@@ -463,7 +469,7 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
           aria-expanded={exportOpen}
           onClick={() => setExportOpen((value) => !value)}
         >导出 ▾</button>
-        {exportOpen ? <PopMenu anchor={exportAnchor.current} items={exportItems({ json: exportJson, svg: exportSvg, png: exportPng, markdown: exportMarkdown })} onClose={() => setExportOpen(false)} ariaLabel="导出格式" /> : null}
+        {exportOpen ? <PopMenu anchor={exportAnchor.current} items={exportItems({ json: exportJson, svg: exportSvg, png: exportPng, markdown: exportMarkdown, mermaid: exportMermaid })} onClose={() => setExportOpen(false)} ariaLabel="导出格式" /> : null}
         {exportError ? <p className="dg-export-error" role="status">{exportError}</p> : null}
         {versionsShown ? <PopMenu anchor={versionsAnchor.current} items={versionItems.length ? versionItems : [noVersionsItem]} onClose={() => setVersionsShown(false)} ariaLabel="版本历史" /> : null}
       </div>
@@ -554,7 +560,8 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
 
 const noVersionsItem: MenuItem = { label: "还没有版本", title: "这张图还没有结构改动", disabled: true, onSelect: () => undefined };
 
-const exportItems = (handlers: { json: () => void; svg: () => void; png: () => void; markdown: () => void }): MenuItem[] => [
+const exportItems = (handlers: { json: () => void; svg: () => void; png: () => void; markdown: () => void; mermaid: () => void }): MenuItem[] => [
+  { label: "Mermaid", onSelect: handlers.mermaid },
   { label: "SVG", onSelect: handlers.svg },
   { label: "PNG", onSelect: handlers.png },
   { label: "Markdown", onSelect: handlers.markdown },

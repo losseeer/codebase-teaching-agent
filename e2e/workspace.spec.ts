@@ -120,7 +120,7 @@ test("重命名当前图，标题跟着改", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("导出按钮的四种格式都能下载", async ({ page }) => {
+test("导出菜单的每种格式都能下载", async ({ page }) => {
   await page.getByText("E2E 分层图").first().click();
   await expect(page.locator(".dg-node")).toHaveCount(4, { timeout: 20_000 });
   // 按 role + 文案定位：title 是说明文案，会随格式增加而改，不该被测试盯住。
@@ -134,6 +134,7 @@ test("导出按钮的四种格式都能下载", async ({ page }) => {
     expect((await download).suggestedFilename()).toMatch(extension);
   };
   await grab("JSON", /\.json$/);
+  await grab("Mermaid", /\.mmd$/);
   await grab("SVG", /\.svg$/);
   await grab("Markdown", /\.md$/);
   await grab("PNG", /\.png$/);
