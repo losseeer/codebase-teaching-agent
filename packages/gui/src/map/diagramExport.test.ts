@@ -93,7 +93,7 @@ describe("SVG 导出", () => {
     expect(artifact.svg).toContain("空图");
   });
 
-  it("inferred 的边画成虚线，跟有依据的边区分开", () => {
+  it("inferred 的边靠颜色区分，不加虚线", () => {
     const artifact = bodyToSvg({
       ...input({
         body: body({
@@ -107,7 +107,8 @@ describe("SVG 导出", () => {
       boxes: boxesOf([["a", 160, 56], ["b", 160, 56]]),
       measure: estimateText
     });
-    expect(artifact.svg).toContain('stroke-dasharray="6 5"');
+    expect(artifact.svg).toContain('stroke="#B45309"');
+    expect(artifact.svg).not.toContain('stroke-dasharray="6 5"');
     expect(artifact.svg).toContain("url(#arrow-inferred)");
   });
 });

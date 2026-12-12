@@ -146,8 +146,7 @@ export function bodyToSvg(input: ExportInput & { measure?: TextMeasure }): SvgAr
     const drawn = layout.edges.get(edge.id);
     if (!drawn) continue;
     const ink = ORIGIN_INK[edge.origin] ?? MUTED;
-    const dash = edge.origin === "inferred" ? ' stroke-dasharray="6 5"' : "";
-    parts.push(`<path d="${drawn.d}" fill="none" stroke="${ink}" stroke-width="2" marker-end="url(#arrow-${edge.origin})"${dash}/>`);
+    parts.push(`<path d="${drawn.d}" fill="none" stroke="${ink}" stroke-width="2" marker-end="url(#arrow-${edge.origin})"/>`);
   }
   // 标记点：真交叉与多条汇入，统一画成实心黑点。
   for (const mark of layout.marks) parts.push(`<circle cx="${mark.x}" cy="${mark.y}" r="3" fill="${INK}"/>`);
