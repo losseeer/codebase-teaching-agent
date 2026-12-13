@@ -216,15 +216,17 @@ export function factsQueryTool(db: TutorDatabase, repositoryId: string): FactsTo
 /** `query_facts` 的工具定义。 */
 export const QUERY_FACTS_TOOL: LlmTool = {
   name: "query_facts",
-  description: "查询仓库已算好的静态产物，不触发重新分析；省略 kind 返回覆盖率清单。",
+  // 描述按「能回答什么问题」写，不按「是什么产物」写：模型选工具看的是能力，不是实现。
+  description: "直接回答仓库结构问题，不用读源码：cfg 给某文件有哪些函数、块与分支；dataflow 给变量在哪被写、哪些行读到；typeRelations 给接口由谁实现、类型之间的关系；registry 给谁注册了路由、依赖注入绑定、SPI 清单。省略 kind 先返回覆盖率清单。例：{ kind: \"cfg\", path: \"src/app.ts\", target: \"boot\" }。",
   parameters: {
     type: "object",
     properties: {
-      kind: { type: "string", description: "产物类别；省略时返回覆盖率清单" },
+      kind: { type: "string", enum: ["cfg", "dataflow", "typeRelations", "registry"], description: "产物类别；省略时返回覆盖率清单" },
       path: { type: "string", description: "仓库内相对路径" },
       target: { type: "string", description: "函数名、类型名或条目名，取决于 kind" }
     },
-    required: []
+    required: [],
+    examples: [{ kind: "cfg", path: "src/main.ts", target: "bootstrap" }]
   }
 };
 
