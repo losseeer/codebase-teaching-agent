@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { DiagramBody, DiagramGroup, DiagramNode } from "@codebase-tutor/domain";
 
-import { layoutDiagram, layoutIfUnplaced, needsLayout } from "./auto-layout.js";
+import { layoutDiagram, layoutIfUnplaced, layoutLayered, needsLayout } from "./auto-layout.js";
 
 const node = (id: string, group?: string): DiagramNode => ({ id, kind: "note", label: id, x: 0, y: 0, ...(group ? { group } : {}) });
 const group = (id: string): DiagramGroup => ({ id, label: id, x: 0, y: 0, w: 40, h: 40 });
@@ -59,5 +59,45 @@ describe("layoutDiagram", () => {
     const orphan = mixed.nodes.find((item) => item.id === "b")!;
     const owner = mixed.groups[0]!;
     expect(orphan.y).toBeGreaterThanOrEqual(owner.y + owner.h);
+  });
+});
+
+describe("layoutLayered（按流向分层）", () => {
+  const edge = (from: string, to: string) => ({ id: `e-${from}-${to}`, from, to, origin: "code" as const });
+
+  it("链式结构按层往下排，同层不重叠", () => {
+    const nodes = [node("a"), node("b"), node("c")];
+    const laid = layoutLayered({ ...body(nodes, []), edges: [edge("a", "b"), edge("b", "c")] });
+    expect(laid.applied).toBe(true);
+    const byId = new Map(laid.body.nodes.map((item) => [item.id, item]));
+    expect(byId.get("a")!.y).toBeLessThan(byId.get("b")!.y);
+    expect(byId.get("b")!.y).toBeLessThan(byId.get("c")!.y);
+  });
+
+  it("并行分支排在同一层，横向不重叠", () => {
+    const nodes = [node("root"), node("x"), node("y")];
+    const laid = layoutLayered({ ...body(nodes, []), edges: [edge("root", "x"), edge("root", "y")] });
+    const byId = new Map(laid.body.nodes.map((item) => [item.id, item]));
+    expect(byId.get("x")!.y).toBe(byId.get("y")!.y);
+    expect(Math.abs(byId.get("x")!.x - byId.get("y")!.x)).toBeGreaterThan(264);
+  });
+
+  it("有环也能排出有限层号，不抛错", () => {
+    const nodes = [node("a"), node("b")];
+    const laid = layoutLayered({ ...body(nodes, []), edges: [edge("a", "b"), edge("b", "a")] });
+    expect(laid.applied).toBe(true);
+    const ys = laid.body.nodes.map((item) => item.y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(10_000);
+  });
+
+  it("分组框包住成员", () => {
+    const nodes = [{ ...node("a", "g"), x: 0, y: 0 }, { ...node("b", "g"), x: 0, y: 0 }, node("c")];
+    const laid = layoutLayered({ ...body(nodes, [group("g")]), edges: [edge("a", "c"), edge("b", "c")] });
+    const box = laid.body.groups[0]!;
+    for (const member of laid.body.nodes.filter((item) => item.group === "g")) {
+      expect(member.x).toBeGreaterThanOrEqual(box.x);
+      expect(member.y).toBeGreaterThanOrEqual(box.y);
+      expect(member.x + 264).toBeLessThanOrEqual(box.x + box.w + 264);
+    }
   });
 });

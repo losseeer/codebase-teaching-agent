@@ -17,7 +17,7 @@ import type { DiagramStore } from "../application/port/diagram-store.js";
 import type { LlmTool } from "../application/port/llm-provider.js";
 import type { ToolDefinition } from "../source/tools/types.js";
 import type { FactsPairChecker } from "./facts-verify.js";
-import { layoutIfUnplaced } from "./auto-layout.js";
+import { layoutIfUnplaced, layoutLayered } from "./auto-layout.js";
 
 /** 画布结构的唯一写入口；`module` 节点的 `ref` 由索引与依赖图核对，核不上整次拒写；边的 `origin` 只降不升，每次结构改动存一版。 */
 
@@ -268,8 +268,13 @@ export function applyDiagramEdit(context: DiagramWriteContext, request: DiagramE
     const settled = settleBody(edit.body, index, context);
     if (typeof settled === "string") return refuse(settled);
     const wanted = (request.diagram ?? "").trim();
-    const laid = layoutIfUnplaced(settled.body);
-    const laidNote = laid.applied ? "（原图没有坐标，已按分组自动排版）" : "";
+    // 整张重画一律按流向分层重排：同层并排会让所有同层边压在同一条水平线上
+    const layered = layoutLayered(settled.body);
+    const unplaced = layered.applied ? undefined : layoutIfUnplaced(settled.body);
+    const laid = layered.applied
+      ? { body: layered.body, note: "（已按流向分层排版）" }
+      : { body: unplaced!.body, note: unplaced!.applied ? "（节点坐标缺失，已按分组自动排版）" : "" };
+    const laidNote = laid.note;
     // 省略 diagram 的 draw 落到画布上正打开的那张；想另起一张要显式传 "new"。
     const fallback = !wanted && request.diagram === undefined ? context.openDiagramId : undefined;
     const createNew = wanted === "new" || (!wanted && !fallback);

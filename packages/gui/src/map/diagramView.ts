@@ -207,6 +207,57 @@ export interface EdgeLayout {
 const SNAP_PX = 5;
 
 /** 同通道吸附：竖直段的 x、水平段的 y 各自聚类取均值，差几像素的平行线合成一条。 */
+/** 同一通道上的平行边错开多少像素。列间隙 32，留出两侧余量。 */
+const LANE_STEP = 10;
+
+/**
+  给同一通道上的多条边分配车道。
+
+  正交路由的中转线只有「两列之间的中缝」这几个取值，跨同两列的边 midX 完全相同，
+  于是全部压成一条线——实测 32 节点 / 35 边的图里，单条竖直通道最多压了 7 条边。
+  这里把每条边最长的中段当作它的通道段，同通道按 id 排序后左右错开，
+  只动通道段两端（相邻段与它们共点，会跟着平移），端点仍接在卡片边上。
+*/
+function assignLanes(polylines: Map<string, Pt[]>): Map<string, Pt[]> {
+  interface Lane { id: string; axis: "x" | "y"; coord: number; head: number; tail: number }
+  const lanes: Lane[] = [];
+  for (const [id, points] of polylines) {
+    // 取最长的一段作为通道：2 点直连时它就是整条边
+    let best = { index: 0, length: -1 };
+    for (let index = 0; index + 1 < points.length; index += 1) {
+      const a = points[index]!;
+      const b = points[index + 1]!;
+      const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+      if (length > best.length) best = { index, length };
+    }
+    const a = points[best.index]!;
+    const b = points[best.index + 1]!;
+    const vertical = Math.abs(a.x - b.x) < 0.5;
+    lanes.push({ id, axis: vertical ? "x" : "y", coord: vertical ? a.x : a.y, head: best.index, tail: best.index + 1 });
+  }
+
+  const buckets = new Map<string, Lane[]>();
+  for (const lane of lanes) buckets.set(`${lane.axis}:${Math.round(lane.coord)}`, [...(buckets.get(`${lane.axis}:${Math.round(lane.coord)}`) ?? []), lane]);
+
+  const result = new Map<string, Pt[]>();
+  for (const [id, points] of polylines) result.set(id, points.map((point) => ({ ...point })));
+
+  for (const group of buckets.values()) {
+    if (group.length < 2) continue;
+    const sorted = [...group].sort((a, b) => a.id.localeCompare(b.id));
+    sorted.forEach((lane, index) => {
+      const delta = (index - (sorted.length - 1) / 2) * LANE_STEP;
+      if (!delta) return;
+      const points = result.get(lane.id)!;
+      for (const position of [lane.head, lane.tail]) {
+        if (lane.axis === "x") points[position]!.x += delta;
+        else points[position]!.y += delta;
+      }
+    });
+  }
+  return result;
+}
+
 function snapChannels(polylines: Map<string, Pt[]>): Map<string, Pt[]> {
   const xs: number[] = [];
   const ys: number[] = [];
@@ -258,7 +309,7 @@ export function edgeGeometry(body: DiagramBody, boxes: NodeBoxes): EdgeLayout {
     const points = edgePoints(drawn, edge, boxes);
     if (points) raw.set(edge.id, points);
   }
-  const polylines = snapChannels(raw);
+  const polylines = snapChannels(assignLanes(raw));
   const edges = new Map<string, EdgeGeometry>();
   const marks = new Map<string, EdgeMark>();
   const mark = (point: Pt, kind: EdgeMark["kind"], count: number): void => {
