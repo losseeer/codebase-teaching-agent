@@ -409,7 +409,7 @@ describe("applyDiagramEdit：名字这一格也有判据", () => {
     const f = fixture();
     const outcome = applyDiagramEdit(f.context, { edit: { action: "draw", name: "计数名", body: { groups: [], nodes: [moduleNode("n-api", "file:src/api.ts", "控制器（14）", 0, 0)], edges: [] } } }, "agent");
     expect(outcome.ok).toBe(false);
-    expect(outcome.text).toContain("把文件数写进名字里");
+    expect(outcome.text).toContain("含文件数量");
     expect(listDiagrams(f.database, REPO), "被拒的这一次不该留下一张半成品图").toEqual([]);
     f.database.close();
   });

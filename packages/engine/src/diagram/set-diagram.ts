@@ -153,7 +153,7 @@ function settleBody(body: DiagramBody, index: RefIndex, context: DiagramWriteCon
     if (!node.id || !label) return "每个节点都要有 id 和一个说得出口的名字";
     if (seen.has(node.id)) return `节点 id 重复：${node.id}`;
     seen.add(node.id);
-    if (TRAILING_COUNT.test(label)) return `节点「${label}」把文件数写进名字里了：规模放 sub 那一格，名字只写职责（读者要点开它看说明，不是在数个数）`;
+    if (TRAILING_COUNT.test(label)) return `节点名「${label}」含文件数量：数量写入 sub，名字只写职责。读者需要的是定位，不是计数`;
     if (labels.has(label)) return `节点名字重复：「${label}」在这张图上出现两次，读者与引擎都分不清点的是哪一个`;
     labels.add(label);
     let files: string[] | undefined;

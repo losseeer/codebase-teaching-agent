@@ -12,12 +12,12 @@
 | `python.shallow-copy` | 语言特性,引用,数据结构 | `sym:copy; op:shallow-copy` | 浅拷贝只一层 | 摘「复制嵌套结构后改内层」 | 断言改副本不影响原对象（正确做法 `copy.deepcopy`）；缺陷版用 `copy.copy` 或 `[:]`，内层仍联动 |
 | `python.division` | 语言特性,数值,边界 | `op:floor-vs-true-division` | 除法与整除 | 摘「按份数算配额/分页」 | 用不能整除的输入断言边界；缺陷版 `/` 与 `//` 混用，或负数向下取整方向搞反 |
 | `python.finally-return` | 语言特性,错误,作用域 | `sym:finally; op:finally-return` | `try` 的 `else` / `finally` | 摘「异常处理里写返回值」的编排方法 | 断言 `finally` 里的 return 会覆盖 `try` 的；缺陷版以为 `try` 的返回值优先 |
-| `python.unhashable-key` | 语言特性,数据结构,相等 | `op:unhashable-key` | 可变对象做 dict 键 / set 元素 | 摘「把 list 塞进 set 或当键」 | 断言可哈希的替代写法（转 tuple）；缺陷版直接塞 list，运行 `TypeError` |
+| `python.unhashable-key` | 语言特性,数据结构,相等 | `op:unhashable-key` | 可变对象做 dict 键 / set 元素 | 摘「把 list 放入 set 或用作键」 | 断言可哈希的替代写法（转 tuple）；缺陷版直接传入 list，运行 `TypeError` |
 
 ## 常见误解转成的缺陷
 
 - 「函数参数是按值传递，所以改不动外面」→ 可变对象改得动（引用是按值传的引用）；可考「哪里必须显式拷贝」。
-- 「`dict` 遍历顺序随机」→ 3.7 起按插入顺序，但**不要**把插入顺序当稳定契约来考（跨版本语义边界模糊）；可以考「需要顺序就显式排序」。
+- 「`dict` 遍历顺序随机」→ 3.7 起按插入顺序，但不把插入顺序作为稳定契约考察（跨版本语义边界模糊）；可以考「需要顺序就显式排序」。
 - 「`round()` 是四舍五入」→ 是银行家舍入（`round(2.5) == 2`）；可考「金额精度该怎么处理」。
 - 「字符串拼接在循环里没问题」→ 大循环下退化成 O(n²)；只判行为不判性能，可考「`join` 与 `+=` 结果一致性」。
 - 「`except Exception` 兜住就安全」→ 会连 `KeyboardInterrupt` 之外的编程错误一起吞；可考「捕获范围该收窄到哪里」。
