@@ -2,7 +2,6 @@ import {useCallback, useEffect, useState, type ReactElement } from "react";
 import type { CostSummary } from "@codebase-tutor/contract";
 
 import { api, type Workspace } from "../api/client";
-import { LlmSettingsControl } from "../agent/LlmSettings";
 import { Icon } from "../ui/icons";
 import { PageTopbar } from "./WorkspaceChrome";
 import { failureText } from "../ui/toast";
@@ -76,7 +75,6 @@ export function InsightsPage({ workspace }: { workspace: Workspace }): ReactElem
           <span className="fs-11 faint mono">{savedAt ? `读数 ${savedAt}` : "正在读取…"}</span>
         </>}
         actions={<>
-          <LlmSettingsControl variant="button" />
           <button type="button" className="btn btn-ghost btn-sm" onClick={refresh}><Icon name="rotate" size={14} />刷新</button>
         </>}
       />

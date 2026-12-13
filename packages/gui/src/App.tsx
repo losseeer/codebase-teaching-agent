@@ -4,6 +4,7 @@ import type { AgentScope } from "@codebase-tutor/contract";
 import type { RepositoryCatalogEntry, RepositoryFreshness, Workspace as _Workspace } from "./api/client";
 import { ApiError, api, isNotFound } from "./api/client";
 import { AgentRail } from "./agent/AgentRail";
+import { LlmSettingsControl } from "./agent/LlmSettings";
 import { AgentTraceBall } from "./agent/AgentTraceBall";
 import { PracticeOperationProvider } from "./agent/practiceOperation";
 import { useScopedChat } from "./agent/useScopedChat";
@@ -160,6 +161,7 @@ export function App(): ReactElement {
   const [profileOpen, setProfileOpen] = useState(false);
   const [mcpSettingsOpen, setMcpSettingsOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [llmOpen, setLlmOpen] = useState(false);
   const toggleSidebar = (): void => {
     setSidebarCollapsed((prev) => {
       const next = !prev;
@@ -282,6 +284,7 @@ export function App(): ReactElement {
       <PopMenu
         anchor={userMenu}
         items={[
+          { label: "模型与计价", title: "连接、模型、容量与单价", onSelect: () => { setUserMenu(null); setLlmOpen(true); } },
           { label: "记忆", title: "跨仓库生效的长期偏好与背景", onSelect: () => { setUserMenu(null); setProfileOpen(true); } },
           { label: "MCP 服务", title: "外部 MCP server 的配置", onSelect: () => { setUserMenu(null); setMcpSettingsOpen(true); } },
           { label: "技能", title: "编辑、新建、上传或删除用户技能", onSelect: () => { setUserMenu(null); setSkillsOpen(true); } }
@@ -289,6 +292,7 @@ export function App(): ReactElement {
         ariaLabel="用户设置"
         onClose={() => setUserMenu(null)}
       />
+      <LlmSettingsControl variant="none" open={llmOpen} onOpenChange={setLlmOpen} />
       {profileOpen ? <ProfileDialog onClose={() => setProfileOpen(false)} /> : null}
       {mcpSettingsOpen ? <McpSettingsDialog onClose={() => setMcpSettingsOpen(false)} /> : null}
       {skillsOpen ? <SkillsDialog onClose={() => setSkillsOpen(false)} /> : null}

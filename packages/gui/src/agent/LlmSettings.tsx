@@ -8,9 +8,20 @@ import { useModalLayer } from "../ui/modalLayer";
 
 /** LLM 连接配置弹窗：服务商、接口地址、密钥与计价；字段失焦即 PUT。
   模型、思考档位与超时属于通用设置，在用户菜单的「模型设置」里改。 */
-export function LlmSettingsControl({ variant = "pill" }: { variant?: "pill" | "button" }): ReactElement {
+export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onOpenChange }: {
+  variant?: "pill" | "button" | "none";
+  /** 受控打开：给了就当纯弹窗用，不渲染触发按钮。 */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}): ReactElement {
   const [llm, setLlm] = useState<LlmSettings | null>(null);
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = controlledOpen ?? innerOpen;
+  const setOpen = (next: boolean | ((current: boolean) => boolean)): void => {
+    const value = typeof next === "function" ? next(open) : next;
+    if (onOpenChange) onOpenChange(value);
+    else setInnerOpen(value);
+  };
   /** 被引擎拒绝（422）的原因，就地显示在表单里。 */
   const [rejected, setRejected] = useState<string | null>(null);
   /** 区分「尚未读取完成」与「无法读取」。 */
@@ -142,7 +153,7 @@ export function LlmSettingsControl({ variant = "pill" }: { variant?: "pill" | "b
 
   return (
     <>
-      {variant === "pill" ? (
+      {variant === "none" ? null : variant === "pill" ? (
         <button
           type="button"
           className={`rail-model-pill${status.local ? " warn" : ""}`}
