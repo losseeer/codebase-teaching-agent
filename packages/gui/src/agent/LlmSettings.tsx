@@ -175,7 +175,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
           title={`${status.text} · 点击配置模型与连接`}
           onClick={() => setOpen((value) => !value)}
         >
-          <Icon name={status.local ? "alert" : "settings"} size={14} />模型与计价
+          <Icon name={status.local ? "alert" : "settings"} size={14} />模型设置
         </button>
       )}
       {confirmDrop ? (

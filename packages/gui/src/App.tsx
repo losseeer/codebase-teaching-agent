@@ -284,7 +284,7 @@ export function App(): ReactElement {
       <PopMenu
         anchor={userMenu}
         items={[
-          { label: "模型与计价", title: "连接、模型、容量与单价", onSelect: () => { setUserMenu(null); setLlmOpen(true); } },
+          { label: "模型设置", title: "连接、模型、容量与单价", onSelect: () => { setUserMenu(null); setLlmOpen(true); } },
           { label: "记忆", title: "跨仓库生效的长期偏好与背景", onSelect: () => { setUserMenu(null); setProfileOpen(true); } },
           { label: "MCP 服务", title: "外部 MCP server 的配置", onSelect: () => { setUserMenu(null); setMcpSettingsOpen(true); } },
           { label: "技能", title: "编辑、新建、上传或删除用户技能", onSelect: () => { setUserMenu(null); setSkillsOpen(true); } }

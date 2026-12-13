@@ -134,7 +134,7 @@ export function InsightsPage({ workspace }: { workspace: Workspace }): ReactElem
               {!pricingConfigured ? (
                 <div className="banner banner-warn">
                   <Icon name="alert" />
-                  <span className="banner-text" title="在「模型与计价」里填任一单价即恢复">
+                  <span className="banner-text" title="在「模型设置」里填任一单价即恢复">
                     没配单价时金额恒为 ¥0.0000，<b>额度上限不会触发</b>。token 用量是真实读数。
                   </span>
                 </div>
