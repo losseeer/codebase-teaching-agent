@@ -167,7 +167,14 @@ function settleBody(body: DiagramBody, index: RefIndex, context: DiagramWriteCon
       if (node.ref.startsWith("group:") && !explicit.length) return `「${label}」是 group 节点，必须给 files 清单（至少一个已索引文件）`;
       if (node.files?.length && !explicit.length) return `「${label}」给的 files 一个都不在本仓库索引里`;
       if (explicit.length) files = explicit;
-    } else if (node.kind !== "note") {
+    } else if (node.kind === "note") {
+      // 便签也可以指到实现：流程图里的动作节点常常就是一个函数，点开能跳过去
+      if (node.ref) {
+        if (node.ref.startsWith("group:")) return `「${label}」是便签，ref 只能指 file:/dir:/symbol:`;
+        const resolved = resolveRef(node.ref, index);
+        if ("error" in resolved) return `「${label}」指的 ${node.ref.slice(0, DIAGRAM_NAME_LIMIT)} 核不上：${resolved.error}`;
+      }
+    } else {
       return `节点类型只有 module 与 note 两种，收到「${String(node.kind)}」`;
     }
     const sub = clampText(node.sub, 20);
@@ -178,7 +185,9 @@ function settleBody(body: DiagramBody, index: RefIndex, context: DiagramWriteCon
       y: clampCoord(node.y),
       ...(sub ? { sub } : {}),
       ...(node.group && body.groups.some((group) => group.id === node.group) ? { group: node.group } : { group: undefined }),
-      ...(node.kind === "note" ? { ref: undefined, files: undefined, text: clampText(node.text, 500) ?? "" } : { files, text: undefined })
+      ...(node.kind === "note"
+        ? { ...(node.ref ? { ref: node.ref } : { ref: undefined }), files: undefined, text: clampText(node.text, 500) ?? "" }
+        : { files, text: undefined })
     });
   }
   const nodesById = new Map(nodes.map((node) => [node.id, node]));

@@ -247,6 +247,30 @@ describe("applyDiagramEdit：边的可信度只降不升", () => {
     f.database.close();
   });
 
+  it("便签可以带 ref：指得到实现就留着，核不上就整张拒掉", () => {
+    const f = fixture();
+    const ok = applyDiagramEdit(f.context, {
+      edit: { action: "draw", name: "流程带引用", body: {
+        groups: [],
+        nodes: [
+          { id: "n-start", kind: "note", label: "起点", x: 0, y: 0, text: "" },
+          { id: "n-step", kind: "note", label: "校验参数", x: 200, y: 0, ref: "file:src/api.ts" }
+        ],
+        edges: [{ id: "e1", from: "n-start", to: "n-step", origin: "code" }]
+      } }
+    }, "agent");
+    expect(ok.ok, ok.text).toBe(true);
+    const step = ok.diagram!.body.nodes.find((node) => node.id === "n-step")!;
+    expect(step.ref, "流程图里的动作常常就是一个函数，指到实现才能点开跳过去").toBe("file:src/api.ts");
+
+    const bad = applyDiagramEdit(f.context, {
+      edit: { action: "draw", name: "坏引用", body: { groups: [], nodes: [{ id: "n1", kind: "note", label: "步骤", x: 0, y: 0, ref: "file:src/nope.ts" }], edges: [] } }
+    }, "agent");
+    expect(bad.ok).toBe(false);
+    expect(bad.text).toContain("核不上");
+    f.database.close();
+  });
+
   it("第四张表补上时，注入那条线就不该被降成猜测；方向反了照样降（第四张表也不替它圆）", () => {
     const f = fixture();
     // 这里注入一份等价判据，只验 settleEdge 会不会用它。

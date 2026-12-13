@@ -379,8 +379,8 @@ export function notePreview(text: string): string {
   return oneLine.length > NOTE_TEXT_PREVIEW ? `${oneLine.slice(0, NOTE_TEXT_PREVIEW)}…` : oneLine;
 }
 
-/** 节点 sub 缺失时的显示口径：便签回落到「便签」，模块节点不补字。 */
+/** 节点 sub 缺失时的显示口径：便签优先回落到它的 ref，其次才是「便签」；模块节点不补字。 */
 export function subLineOf(node: DiagramNode): string {
-  if (node.kind === "note") return node.sub ?? "便签";
+  if (node.kind === "note") return node.sub ?? node.ref ?? "便签";
   return node.sub ?? "";
 }
