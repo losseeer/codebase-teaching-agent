@@ -204,7 +204,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
       />
       {open && (
         <div className="modal-mask" onClick={() => setOpen(false)}>
-          <div className="modal wide" role="dialog" aria-label="模型与推理设置" onClick={(event) => event.stopPropagation()}>
+          <div className="modal wide llm-settings" role="dialog" aria-label="模型与推理设置" onClick={(event) => event.stopPropagation()}>
             <div className="modal-head">
               <h3>LLM 配置</h3>
               <span className="fs-11 faint" title={status.title}>{status.text}</span>
@@ -267,25 +267,27 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
               </div>
               {activating ? <p className="field-note">正在检测连接…</p> : null}
               {rejected ? <p className="error-message" role="alert">{rejected}</p> : null}
-              <TextSetting
-                label="模型名称"
-                value={llm?.model ?? ""}
-                placeholder="必填，例如 deepseek-v4-pro"
-                disabled={!llm}
-                onCommit={(model) => updateLlm({ model })}
-              />
-              <SelectSetting
-                label="思考档位（主力任务）"
+              <div className="field-grid two">
+                <TextSetting
+                  label="模型名称"
+                  value={llm?.model ?? ""}
+                  placeholder="必填，例如 deepseek-v4-pro"
+                  disabled={!llm}
+                  onCommit={(model) => updateLlm({ model })}
+                />
+                <SelectSetting
+                  label="思考档位（主力任务）"
                 value={llm?.thinking ?? "auto"}
                 disabled={!llm}
                 hint=""
                 ariaLabel="思考模式与强度"
                 onChange={(thinking) => updateLlm({ thinking: thinking as ThinkingEffort })}
                 options={[
-                  { value: "auto", label: "自动（模型默认）" },
-                  ...(["off", "low", "high", "max"] as const).map((effort) => ({ value: effort, label: THINKING_EFFORT_LABEL[effort] }))
-                ]}
-              />
+                    { value: "auto", label: "自动（模型默认）" },
+                    ...(["off", "low", "high", "max"] as const).map((effort) => ({ value: effort, label: THINKING_EFFORT_LABEL[effort] }))
+                  ]}
+                />
+              </div>
               <TextSetting
                 label="接口地址"
                 value={llm?.baseUrl ?? ""}
@@ -314,61 +316,79 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
               />
               <details className="advanced">
                 <summary>高级设置</summary>
-                <TextSetting
-                  label="超时"
-                  numeric
-                  value={llm?.timeoutMs ?? ""}
-                  placeholder={`默认 ${String(Math.round((llm?.defaults.timeoutMs ?? 12000) / 1000))} 秒`}
-                  disabled={!llm}
-                  note="单位毫秒"
-                  onCommit={(timeoutMs) => updateLlm({ timeoutMs })}
-                />
-                <div className="section-title">模型容量（token）</div>
-                <TextSetting
-                  label="上下文窗口"
-                  numeric
-                  value={activeProfile?.contextWindow ?? ""}
-                  placeholder="留空按窗口配置"
-                  disabled={!activeProfile}
-                  note="读文件、查产物、折叠时机都按它算"
-                  onCommit={(contextWindow) => updateCapacity({ contextWindow })}
-                />
-                <TextSetting
-                  label="单次输出"
-                  numeric
-                  value={activeProfile?.maxOutputTokens ?? ""}
-                  placeholder="留空不设上限"
-                  disabled={!activeProfile}
-                  note="超过它的 max_tokens 压到这个值"
-                  onCommit={(maxOutputTokens) => updateCapacity({ maxOutputTokens })}
-                />
-                <div className="section-title">单价（每百万 token）</div>
-                <TextSetting
-                  label="输入"
-                  numeric
-                  value={llm?.inputUsdPerMillion ?? ""}
-                  placeholder={ratePlaceholder(llm, "input")}
-                  disabled={!llm}
-                  onCommit={(inputUsdPerMillion) => updateLlm({ inputUsdPerMillion })}
-                />
-                <TextSetting
-                  label="命中"
-                  numeric
-                  value={llm?.cacheHitUsdPerMillion ?? ""}
-                  placeholder={ratePlaceholder(llm, "cacheHit")}
-                  disabled={!llm}
-                  onCommit={(cacheHitUsdPerMillion) => updateLlm({ cacheHitUsdPerMillion })}
-                />
-                <TextSetting
-                  label="输出"
-                  numeric
-                  value={llm?.outputUsdPerMillion ?? ""}
-                  placeholder={ratePlaceholder(llm, "output")}
-                  disabled={!llm}
-                  onCommit={(outputUsdPerMillion) => updateLlm({ outputUsdPerMillion })}
-                />
+                <div className="field-section">
+                  <div className="field-grid two">
+                    <TextSetting
+                      label="请求超时"
+                      numeric
+                      inlineNote
+                      value={llm?.timeoutMs ?? ""}
+                      placeholder={`默认 ${String(Math.round((llm?.defaults.timeoutMs ?? 12000) / 1000))} 秒`}
+                      disabled={!llm}
+                      note="毫秒"
+                      onCommit={(timeoutMs) => updateLlm({ timeoutMs })}
+                    />
+                  </div>
+                </div>
+                <div className="field-section">
+                  <div className="section-title">模型容量</div>
+                  <div className="field-grid two">
+                    <TextSetting
+                      label="上下文窗口"
+                      numeric
+                      inlineNote
+                      value={activeProfile?.contextWindow ?? ""}
+                      placeholder="留空按全局窗口"
+                      disabled={!activeProfile}
+                      note="预算基准"
+                      onCommit={(contextWindow) => updateCapacity({ contextWindow })}
+                    />
+                    <TextSetting
+                      label="单次输出"
+                      numeric
+                      inlineNote
+                      value={activeProfile?.maxOutputTokens ?? ""}
+                      placeholder="留空不设上限"
+                      disabled={!activeProfile}
+                      note="超出即压到上限"
+                      onCommit={(maxOutputTokens) => updateCapacity({ maxOutputTokens })}
+                    />
+                  </div>
+                </div>
+                <div className="field-section">
+                  <div className="section-title">单价 · 每百万 token</div>
+                  <div className="field-grid three">
+                    <TextSetting
+                      label="输入"
+                      numeric
+                      inlineNote
+                      value={llm?.inputUsdPerMillion ?? ""}
+                      placeholder={ratePlaceholder(llm, "input")}
+                      disabled={!llm}
+                      onCommit={(inputUsdPerMillion) => updateLlm({ inputUsdPerMillion })}
+                    />
+                    <TextSetting
+                      label="命中"
+                      numeric
+                      inlineNote
+                      value={llm?.cacheHitUsdPerMillion ?? ""}
+                      placeholder={ratePlaceholder(llm, "cacheHit")}
+                      disabled={!llm}
+                      onCommit={(cacheHitUsdPerMillion) => updateLlm({ cacheHitUsdPerMillion })}
+                    />
+                    <TextSetting
+                      label="输出"
+                      numeric
+                      inlineNote
+                      value={llm?.outputUsdPerMillion ?? ""}
+                      placeholder={ratePlaceholder(llm, "output")}
+                      disabled={!llm}
+                      onCommit={(outputUsdPerMillion) => updateLlm({ outputUsdPerMillion })}
+                    />
+                  </div>
+                  {llm?.pricing ? <p className={`field-note${pricingLive(llm) ? "" : " warn"}`}>{pricingReadout(llm)}</p> : null}
+                </div>
               </details>
-              {llm?.pricing ? <p className={`field-note${pricingLive(llm) ? "" : " warn"}`}>{pricingReadout(llm)}</p> : null}
             </div>
             <div className="modal-foot">
               <button type="button" className="btn btn-ghost btn-sm" disabled={testing || !profiles?.activeId} onClick={() => void test()}>{testing ? "测试中…" : "测试连接"}</button>
@@ -434,13 +454,16 @@ function activeSummary(llm: LlmSettings | null, loadFailed: boolean): { pill: st
 }
 
 /** 文本设置项：本地草稿，失焦或回车提交。 */
-function TextSetting({ label, value, placeholder, list, hint, note, numeric, disabled, onCommit, trailing }: { label: string; value: string; placeholder: string; list?: string; hint?: string; note?: string; numeric?: boolean; disabled: boolean; onCommit: (next: string) => void; trailing?: ReactNode }): ReactElement {
+function TextSetting({ label, value, placeholder, list, hint, note, inlineNote, numeric, disabled, onCommit, trailing }: { label: string; value: string; placeholder: string; list?: string; hint?: string; note?: string; inlineNote?: boolean; numeric?: boolean; disabled: boolean; onCommit: (next: string) => void; trailing?: ReactNode }): ReactElement {
   const [draft, setDraft] = useState(value);
   useEffect(() => { setDraft(value); }, [value]);
   const commit = (): void => { const next = draft.trim(); if (next !== value) onCommit(next); };
   return (
     <div className="field" title={hint}>
-      <span className="lbl">{label}</span>
+      <div className="lbl-row">
+        <span className="lbl">{label}</span>
+        {(note && inlineNote) ? <span className="lbl-note">{note}</span> : null}
+      </div>
       <div className={trailing ? "inline-field" : undefined}>
         <input
           className="text-input"
@@ -457,7 +480,7 @@ function TextSetting({ label, value, placeholder, list, hint, note, numeric, dis
         />
         {trailing}
       </div>
-      {note ? <span className="field-note">{note}</span> : null}
+      {note && !inlineNote ? <span className="field-note">{note}</span> : null}
     </div>
   );
 }

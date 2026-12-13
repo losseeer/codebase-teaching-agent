@@ -350,7 +350,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .advanced { border-top: 1px solid var(--border); padding-top: var(--sp-3); }
 .advanced > summary { cursor: pointer; font-size: var(--fs-12); font-weight: 600; color: var(--ink-2); }
 .advanced > summary:hover { color: var(--ink); }
-.advanced[open] > summary { margin-bottom: var(--sp-3); }
+.advanced[open] > summary { margin-bottom: 10px; }
 
 /* 配置选择器里的行：名字 + 模型 + 单价，选中打勾 */
 .profile-row { display: flex; align-items: center; gap: 10px; min-width: 260px; text-align: left; }
@@ -837,3 +837,13 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .skill-file-tree-item.active { background: var(--surface-2); color: var(--ink); }
 .skill-file-tree-item.dirty::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 .skill-new-file { display: flex; gap: 6px; align-items: center; }
+
+/* 高级设置：成组字段并排，说明收进标签行，不再每个字段占三层高度 */
+.field-grid { display: grid; gap: var(--sp-3); }
+.field-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.field-section { display: flex; flex-direction: column; gap: 6px; }
+.field-section + .field-section { border-top: 1px solid var(--border); padding-top: 10px; }
+.field .lbl-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.field .lbl-note { font-size: var(--fs-11); color: var(--ink-3); font-weight: 400; white-space: nowrap; }
+.llm-settings .text-input { height: 34px; }
