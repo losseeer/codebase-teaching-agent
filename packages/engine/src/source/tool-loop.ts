@@ -2,6 +2,7 @@ import type { AgentScope } from "@codebase-tutor/contract";
 import type { LlmCompletion, LlmCompletionInput, LlmMessage, LlmProvider, LlmToolCall, LlmUsage } from "../application/port/llm-provider.js";
 import { LlmAbortedError, isLlmAborted } from "../application/port/llm-provider.js";
 import { addUsage } from "../adapter/outbound/llm/usage.js";
+import { contextWindowTokens } from "../adapter/outbound/llm/context-window.js";
 import { hash } from "@codebase-tutor/platform";
 import { maskSecrets } from "@codebase-tutor/domain";
 import type { McpCallAudit } from "@codebase-tutor/domain";
@@ -47,8 +48,6 @@ export interface ReadToolLoopInput {
   temperature?: number;
   /** 工具轮数上限；省略取 `DEFAULT_TOOL_ROUNDS`。 */
   maxRounds?: number;
-  /** 一个回合内成功读取的文件数上限；省略取 `DEFAULT_FILE_READS`。 */
-  maxCalls?: number;
   onProgress?: (progress: ReadToolProgress) => void;
   onTrace?: (step: ToolTraceStep) => void;
   /** 每轮工具跑完后拼在最后一条工具结果末尾交给模型的进度条。 */
@@ -121,7 +120,7 @@ export interface ReadToolLoopResult {
   askClaimed?: AskClaimAudit;
 }
 
-export type TurnStopReason = "budget" | "rounds" | "reads";
+export type TurnStopReason = "budget" | "rounds";
 
 export interface TurnInterrupt {
   reason: "budget" | "rounds";
@@ -150,10 +149,22 @@ export interface TurnCheckpointChannel {
   clear: () => void;
 }
 
-/** 真闸是每轮的预算检查，不是这些数字。 */
+/** 兜底上限：真闸是每轮预算检查；读文件不设次数上限，只限单次窗口。 */
 export const DEFAULT_TOOL_ROUNDS = 100;
-export const DEFAULT_FILE_READS = 100;
 const DEFAULT_EXTERNAL_CALLS = 100;
+/** 估算占用到窗口的这个比例才折叠工具结果。 */
+export const CONTEXT_FOLD_AT = 0.6;
+
+/** 同参数调用的指纹：参数按键名排序，避免书写顺序不同被当成新调用。 */
+function callKey(call: LlmToolCall): string {
+  try {
+    const parsed = JSON.parse(call.argumentsJson || "{}") as Record<string, unknown>;
+    const pairs = Object.keys(parsed).sort().map((key) => `${key}=${JSON.stringify(parsed[key] ?? null)}`);
+    return `${call.name}?${pairs.join("&")}`;
+  } catch {
+    return `${call.name}?${call.argumentsJson}`;
+  }
+}
 
 function callsDetail(calls: LlmToolCall[]): string {
   const lines = calls.slice(0, 5).map((call) => {
@@ -166,7 +177,6 @@ function callsDetail(calls: LlmToolCall[]): string {
 export async function completeWithReadTool(input: ReadToolLoopInput): Promise<ReadToolLoopResult> {
   const { provider, maxTokens, temperature } = input;
   const maxRounds = input.maxRounds ?? DEFAULT_TOOL_ROUNDS;
-  const maxCalls = input.maxCalls ?? DEFAULT_FILE_READS;
   const messages: LlmMessage[] = [{ role: "user", content: input.user }];
   const fileReads: FileReadRecord[] = [];
   const codeSearches: CodeSearchRecord[] = [];
@@ -177,6 +187,8 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
   let attemptRounds = 0;
   let succeededReads = 0;
   let externalCalls = 0;
+  /** 同参数调用记到第几轮；再次出现就不再执行，只回一句「已查过」。 */
+  const seenCalls = new Map<string, number>();
   let asked: AskUserAudit | undefined;
   let askRefused: string | undefined;
   let askClaimed: AskClaimAudit | undefined;
@@ -210,7 +222,6 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
   const inputHash = hash(`${promptHash}:${input.user}`);
 
   const guard = (definition: ToolDefinition): string | undefined => {
-    if (definition.cost === "read" && succeededReads >= maxCalls) return "已达到本次对话的读文件上限，请基于已有上下文直接回答。";
     if (definition.cost === "external") {
       const cap = input.external?.maxCalls ?? DEFAULT_EXTERNAL_CALLS;
       if (externalCalls >= cap) return `外部工具一个回合最多打 ${cap} 次，额度已用完。请基于已拿到的外部内容回答，并说明哪些部分没核实。`;
@@ -296,7 +307,6 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
 
     if (input.signal?.aborted) throw new LlmAbortedError();
     const budgetStop = input.budgetGuard?.();
-    const fileQuotaSpent = Boolean(input.repoPath) && succeededReads >= maxCalls;
     const roundsSpent = input.interruptAtLimit ? attemptRounds >= maxRounds : rounds >= maxRounds;
 
     if (input.interruptAtLimit && (budgetStop || roundsSpent)) {
@@ -307,17 +317,13 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
       stoppedBy = budgetStop ? "budget" : "rounds";
       break;
     }
-    if (budgetStop || roundsSpent || fileQuotaSpent) {
+    if (budgetStop || roundsSpent) {
       messages.push({ role: "assistant", content: completion.text, toolCalls: completion.toolCalls, reasoningContent: completion.reasoningContent });
 
       const refusal = budgetStop
         ? `${budgetStop}请基于已读到的正文直接回答，缺什么就照实说缺什么。`
-        : fileQuotaSpent
-          ? "已达到本次对话的读文件上限，请基于已有上下文直接回答。"
-          : `本次对话的工具轮次已用完（${rounds} 轮）${input.repoPath ? `；读文件额度还剩 ${maxCalls - succeededReads} 次，但没有下一轮了` : ""}。请基于已读到的正文直接回答，缺什么就照实说缺什么。`;
-      if (budgetStop) stoppedBy = "budget";
-      else if (roundsSpent) stoppedBy = "rounds";
-      else stoppedBy = "reads";
+        : `本次对话的工具轮次已用完（${rounds} 轮）。请基于已读到的正文直接回答，缺什么就照实说缺什么。`;
+      stoppedBy = budgetStop ? "budget" : "rounds";
       for (const call of completion.toolCalls) {
         messages.push({ role: "tool", toolCallId: call.id, content: refusal });
       }
@@ -332,6 +338,19 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
     const filesBefore = new Set(fileReads.map((read) => read.path));
     messages.push({ role: "assistant", content: completion.text, toolCalls: completion.toolCalls, reasoningContent: completion.reasoningContent });
     for (const call of completion.toolCalls) {
+      const key = callKey(call);
+      const earlier = seenCalls.get(key);
+      if (earlier !== undefined) {
+        // 无进展信号：同参数再调一次不会带来新信息，回一句让它换参数或换工具，不消耗额度。
+        messages.push({
+          role: "tool",
+          toolCallId: call.id,
+          content: `第 ${earlier} 轮已经用同样参数调过 ${call.name}，结果在更早的对话里，这里不再重复执行。要新信息就换参数或换工具；结构类问题用 query_facts。`
+        });
+        input.onTrace?.({ kind: "tool", status: "ok", stepId: `r${rounds}-${call.id}`, tool: call.name, label: "重复调用已跳过", round: rounds, detail: key });
+        continue;
+      }
+      seenCalls.set(key, rounds);
       const { outcome } = await invoker.invoke(call, context, { round: rounds, ...(input.onTrace ? { onTrace: input.onTrace } : {}) }, guard);
       collect(outcome);
       if (outcome.askRefused) askRefused = outcome.askRefused;
@@ -388,39 +407,50 @@ export function withSkillsBrief(system: string, skills?: SkillsToolContext): str
   return skills ? `${system}\n\n${skills.brief}` : system;
 }
 
-/** 工具结果完整保留的最近轮数。 */
+/** 工具结果完整保留的最近轮数；窗口再紧也留最近的轮，避免模型刚看的就没了。 */
 export const TOOL_CONTEXT_KEEP_ROUNDS = 2;
-/** 折叠后保留的结果开头字符上限。 */
-const MASK_HEAD_CHARS = 200;
+/** 短于这个字符数的结果不值得折叠。 */
+const FOLD_MIN_CHARS = 200;
 
-function headLinesOf(content: string): string {
-  const kept: string[] = [];
-  let used = 0;
-  for (const line of content.split("\n")) {
-    if (kept.length && used + line.length + 1 > MASK_HEAD_CHARS) break;
-    kept.push(line);
-    used += line.length + 1;
-    if (kept.length >= 2) break;
+/** 估算当前对话占用：CJK 按字计，其余按 4 字符 1 token 计。粗到够用来判折叠时机。 */
+export function estimateTokens(messages: LlmMessage[]): number {
+  let cjk = 0;
+  let other = 0;
+  for (const message of messages) {
+    for (const char of `${message.content}${message.reasoningContent ?? ""}`) {
+      if (char >= "\u4e00" && char <= "\u9fff") cjk += 1;
+      else other += 1;
+    }
   }
-  return kept.join("\n");
+  return cjk + Math.ceil(other / 4);
 }
 
-/** 就地压缩，只改正文与 reasoning，不删消息。 */
-export function compactTurnContext(messages: LlmMessage[], options: { keepToolResults?: boolean; keepRounds?: number } = {}): void {
+/** 折叠一条工具结果：留下「读过哪份、多少行」这个事实，不留正文，也不诱导重读。 */
+function foldedContent(content: string): string {
+  const head = (content.split("\n")[0] ?? "").slice(0, 120);
+  const lines = content.split("\n").filter((line) => line.trim()).length;
+  return `${head}\n…（这条结果共 ${lines} 行，已折叠以省窗口：文件读过、结论在对话里，不要用同样的参数再调一次；要结构细节用 query_facts。）`;
+}
+
+/**
+ * 就地压缩，只改正文与 reasoning，不删消息。
+ * reasoning 一律丢（下一轮用不上）；正文折叠看窗口占用，`keepToolResults` 时不折正文。
+ */
+export function compactTurnContext(messages: LlmMessage[], options: { keepToolResults?: boolean; keepRounds?: number; window?: number } = {}): boolean {
+  const window = options.window ?? contextWindowTokens();
+  const foldBodies = !options.keepToolResults && estimateTokens(messages) >= window * CONTEXT_FOLD_AT;
   const keepRounds = Math.max(1, options.keepRounds ?? TOOL_CONTEXT_KEEP_ROUNDS);
   const roundStarts: number[] = [];
   for (let index = 0; index < messages.length; index += 1) {
     if (messages[index].role === "assistant" && messages[index].toolCalls?.length) roundStarts.push(index);
   }
-  if (!roundStarts.length) return;
-  const newestRound = roundStarts[roundStarts.length - 1];
-  const foldBoundary = roundStarts[Math.max(0, roundStarts.length - keepRounds)];
+  const newestRound = roundStarts.length ? roundStarts[roundStarts.length - 1] : undefined;
+  const foldBoundary = roundStarts.length ? roundStarts[Math.max(0, roundStarts.length - keepRounds)] : 0;
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
     if (message.role === "assistant" && index !== newestRound) message.reasoningContent = undefined;
-    if (options.keepToolResults || index >= foldBoundary) continue;
-    if (message.role === "tool" && message.content.length > MASK_HEAD_CHARS) {
-      message.content = `${headLinesOf(message.content)}\n…（这一轮的其余结果已折叠：需要正文就再调一次同一个工具。）`;
-    }
+    if (!foldBodies || index >= foldBoundary) continue;
+    if (message.role === "tool" && message.content.length > FOLD_MIN_CHARS) message.content = foldedContent(message.content);
   }
+  return foldBodies;
 }

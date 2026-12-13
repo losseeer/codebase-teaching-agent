@@ -159,11 +159,11 @@ describe("mapChat", () => {
     expect(result.fileReads ?? [], "查产物不是读源码，一行文件额度都不该占").toEqual([]);
   });
 
-  it("回合内压缩：第 3 轮起最早那轮的正文折掉、抬头留着，早期 reasoning 丢弃而最近一轮原样回传", async () => {
+  it("回合内压缩：早期 reasoning 丢弃、最近一轮原样回传；正文折叠按窗口占用，见 tool-loop 单测", async () => {
     const script: LlmCompletion[] = [
       { text: "", toolCalls: [{ id: "call_a", name: "read_file", argumentsJson: JSON.stringify({ path: "run-turn.ts" }) }], reasoningContent: "思考A1", usage: { inputTokens: 100, outputTokens: 20 }, finishReason: "tool_calls" },
       { text: "", toolCalls: [{ id: "call_b", name: "read_file", argumentsJson: JSON.stringify({ path: "scope-chat.test.ts" }) }], reasoningContent: "思考A2", usage: { inputTokens: 150, outputTokens: 25 }, finishReason: "tool_calls" },
-      { text: "", toolCalls: [{ id: "call_c", name: "read_file", argumentsJson: JSON.stringify({ path: "run-turn.ts" }) }], reasoningContent: "思考A3", usage: { inputTokens: 150, outputTokens: 25 }, finishReason: "tool_calls" },
+      { text: "", toolCalls: [{ id: "call_c", name: "read_file", argumentsJson: JSON.stringify({ path: "prompts.ts" }) }], reasoningContent: "思考A3", usage: { inputTokens: 150, outputTokens: 25 }, finishReason: "tool_calls" },
       { text: "三轮后的回答。", usage: { inputTokens: 200, outputTokens: 30 }, finishReason: "stop" }
     ];
     const calls: LlmCompletionInput[] = [];
@@ -184,17 +184,13 @@ describe("mapChat", () => {
     */
     const fourth = calls[3];
     const toolResults = fourth.messages?.filter((m) => m.role === "tool") ?? [];
-    expect(toolResults).toHaveLength(3);
-    expect(toolResults[0].content).toContain("已折叠");
-    expect(toolResults[0].content).toContain("文件 run-turn.ts");
-    expect(toolResults[0].content.split("\n").length).toBeLessThanOrEqual(3);
-    expect(toolResults[0].content.length).toBeLessThan(400);
-    // 夹具读的文件之一是本测试文件，按行数区分原文与折叠
-    for (const kept of toolResults.slice(1)) expect(kept.content.split("\n").length).toBeGreaterThan(200);
+    expect(toolResults, "三轮读取都在").toHaveLength(3);
     const assistants = fourth.messages?.filter((m) => m.role === "assistant") ?? [];
+    // 下一轮用不上推理内容，旧的一律丢；最近一轮原样回传（协议要求）
     expect(assistants.slice(0, 2).every((m) => m.reasoningContent === undefined)).toBe(true);
     expect(assistants[2].reasoningContent).toBe("思考A3");
   });
+
 
   it("回复达到预算上限：finishReason=length 时尾附截断声明，半截句子不裸奔", async () => {
     const provider: LlmProvider = {

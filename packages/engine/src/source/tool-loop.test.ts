@@ -62,14 +62,14 @@ describe("completeWithReadTool", () => {
       readCall("c2", "read-file.ts"),
       { text: "答完了。", usage: { inputTokens: 50, outputTokens: 20 }, finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5, maxCalls: 5, toolChoiceRequiredRounds: 2 });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5, toolChoiceRequiredRounds: 2 });
     expect(result.completion.text).toBe("答完了。");
     expect(calls[0]?.toolChoice).toBe("required");
     expect(calls[1]?.toolChoice).toBe("required");
     expect(calls[2]?.toolChoice).toBeUndefined();
 
     const plain = scriptedProvider([{ text: "答完了。", finishReason: "stop" }]);
-    await runLoop({ provider: plain.provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5, maxCalls: 5 });
+    await runLoop({ provider: plain.provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5 });
     expect(plain.calls[0]?.toolChoice).toBeUndefined();
   });
 
@@ -80,7 +80,7 @@ describe("completeWithReadTool", () => {
     ]);
     const seen: { round: number; filesRead: number; newFiles: number }[] = [];
     await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5, maxCalls: 5,
+      provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5,
       budgetBrief: (state) => { seen.push(state); return "（进度：测试）"; }
     });
     expect(seen, "一轮工具跑完才报一次进度").toHaveLength(1);
@@ -96,14 +96,15 @@ describe("completeWithReadTool", () => {
       readCall("c2", "read-file.ts"),
       { text: "基于已有上下文回答。", usage: { inputTokens: 50, outputTokens: 20 }, finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "问题原文", maxTokens: 700, temperature: 0, maxRounds: 1, maxCalls: 5 });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "问题原文", maxTokens: 700, temperature: 0, maxRounds: 1 });
     expect(result.completion.text).toContain("基于已有上下文回答");
     expect(result.stoppedBy, "到的是轮数闸，读数就不能与预算或读文件额度混成一档").toBe("rounds");
     expect(result.fileReads.map((read) => read.path)).toEqual(["read-file.ts"]);
     expect(result.usage).toEqual({ inputTokens: 250, outputTokens: 40 });
     expect(calls[2].tools).toBeUndefined();
     const refusal = calls[2].messages?.find((message) => message.role === "tool" && message.content.includes("工具轮次已用完"));
-    expect(refusal?.content, "到限的是轮数，回话就不能说成读文件上限——模型会把这句转述给学习者").toContain("读文件额度还剩 4 次");
+    expect(refusal?.content).toContain("工具轮次已用完");
+    expect(refusal?.content, "读文件不再有次数上限，回话不能提额度").not.toContain("读文件");
     // 收尾轮读到的正文原样在场
     const readBody = calls[2].messages?.find((message) => message.role === "tool" && message.content.startsWith("文件 "));
     expect(readBody?.content, "到闸收尾把正文抽成占位符，这一回合就交不出东西").not.toContain("已折叠");
@@ -117,7 +118,7 @@ describe("completeWithReadTool", () => {
       { text: "答完了。", usage: { inputTokens: 30, outputTokens: 5 }, finishReason: "stop" }
     ]);
     const steps: ToolTraceStep[] = [];
-    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 3, onTrace: (step) => steps.push(step) });
+    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, onTrace: (step) => steps.push(step) });
     expect(steps.filter((step) => step.kind === "model").map((step) => step.status)).toEqual(["start", "ok", "start", "ok"]);
     const tool = steps.filter((step) => step.kind === "tool");
     expect(tool.map((step) => step.status)).toEqual(["start", "ok"]);
@@ -139,22 +140,45 @@ describe("completeWithReadTool", () => {
       readCall("c3", "read-file.ts"),
       { text: "收尾。", finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5, maxCalls: 1 });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5 });
     expect(result.completion.text).toBe("收尾。");
     const unknown = calls[2].messages?.find((message) => message.role === "tool" && message.content.includes("未知工具"));
     expect(unknown?.content).toContain("只支持 read_file");
     expect(result.fileReads).toHaveLength(1);
   });
 
-  it("额度在同一轮里花完也逐条挡：轮首那次判据只挡得到下一轮", async () => {
+  it("同参数再调一次不再执行：回一句已查过，审计不增、额度不耗", async () => {
     const { provider, calls } = scriptedProvider([
-      { text: "", toolCalls: [{ id: "c1", name: "read_file", argumentsJson: JSON.stringify({ path: "read-file.ts" }) }, { id: "c2", name: "read_file", argumentsJson: JSON.stringify({ path: "tool-loop.ts" }) }], finishReason: "tool_calls" },
+      readCall("c1", "read-file.ts"),
+      readCall("c2", "read-file.ts"),
       { text: "看完了。", finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 1 });
-    expect(result.fileReads).toHaveLength(1);
-    const blocked = calls[1].messages?.find((message) => message.role === "tool" && message.content.includes("读文件上限"));
-    expect(blocked?.content, "第二条读取要照实回绝，不能悄悄真读").toBeDefined();
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 4 });
+    expect(result.fileReads, "第二次没有真读").toHaveLength(1);
+    const skipped = calls[2].messages?.find((message) => message.toolCallId === "c2");
+    expect(skipped?.content).toContain("已经用同样参数调过");
+    expect(result.completion.text).toBe("看完了。");
+  });
+
+  it("同一文件不同行窗口不算重复：两段都照读", async () => {
+    const { provider } = scriptedProvider([
+      { text: "", toolCalls: [{ id: "c1", name: "read_file", argumentsJson: JSON.stringify({ path: "read-file.ts" }) }], finishReason: "tool_calls" },
+      { text: "", toolCalls: [{ id: "c2", name: "read_file", argumentsJson: JSON.stringify({ path: "read-file.ts", offset: 2 }) }], finishReason: "tool_calls" },
+      { text: "看完了。", finishReason: "stop" }
+    ]);
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 4 });
+    expect(result.fileReads).toHaveLength(2);
+  });
+
+  it("读文件没有次数上限：连读多份都算数，只由轮数与预算收口", async () => {
+    const { provider } = scriptedProvider([
+      readCall("c1", "read-file.ts"),
+      readCall("c2", "tool-loop.ts"),
+      readCall("c3", "search-code.ts"),
+      { text: "看完了。", finishReason: "stop" }
+    ]);
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 6 });
+    expect(result.fileReads).toHaveLength(3);
     expect(result.completion.text).toBe("看完了。");
   });
 
@@ -163,7 +187,7 @@ describe("completeWithReadTool", () => {
       readCall("c1", ".env"),
       { text: "改看别的文件。", finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 2, maxCalls: 3 });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 2 });
     expect(result.fileReads).toHaveLength(1);
     expect(result.fileReads[0]).toMatchObject({ path: ".env", denied: true });
     expect(result.completion.text).toContain("改看别的文件");
@@ -175,7 +199,7 @@ describe("completeWithReadTool", () => {
       readCall("c2", "read-file.ts"),
       { text: "看完了。", finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 1 });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3 });
     expect(result.completion.text).toBe("看完了。");
     // 两次都进审计，只有成功那次占额度。
     expect(result.fileReads.map((read) => read.denied)).toEqual([true, false]);
@@ -191,7 +215,7 @@ describe("completeWithReadTool 的用量汇总", () => {
       { text: "", toolCalls: [{ id: "c1", name: "read_file", argumentsJson: JSON.stringify({ path: "read-file.ts" }) }], usage: { inputTokens: 8_000, outputTokens: 10, promptCacheHitTokens: 7_000 }, finishReason: "tool_calls" },
       { text: "读完的回答。", usage: { inputTokens: 9_000, outputTokens: 20, promptCacheHitTokens: 8_000 }, finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 2, maxCalls: 5 });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 2 });
     expect(result.usage).toEqual({ inputTokens: 17_000, outputTokens: 30, promptCacheHitTokens: 15_000 });
   });
 });
@@ -200,7 +224,7 @@ describe("completeWithReadTool 的中止", () => {
   it("signal 透传到每一轮调用", async () => {
     const controller = new AbortController();
     const { provider, calls } = scriptedProvider([readCall("c1", "read-file.ts"), { text: "答完。", finishReason: "stop" }]);
-    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 5, signal: controller.signal });
+    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, signal: controller.signal });
     expect(calls).toHaveLength(2);
     expect(calls.every((call) => call.signal === controller.signal)).toBe(true);
   });
@@ -208,7 +232,7 @@ describe("completeWithReadTool 的中止", () => {
   it("轮次之间被中止 → 抛 LlmAbortedError，不再开新一轮（也不落收尾调用）", async () => {
     const controller = new AbortController();
     const { provider, calls } = scriptedProvider([readCall("c1", "read-file.ts"), { text: "不该出现。", finishReason: "stop" }]);
-    const pending = runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 5, signal: controller.signal });
+    const pending = runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, signal: controller.signal });
     controller.abort();
     await expect(pending).rejects.toBeInstanceOf(LlmAbortedError);
     expect(calls).toHaveLength(1);
@@ -218,7 +242,7 @@ describe("completeWithReadTool 的中止", () => {
     const controller = new AbortController();
     const { provider, calls } = scriptedProvider([readCall("c1", "read-file.ts"), { text: "不该出现。", finishReason: "stop" }]);
     controller.abort();
-    await expect(runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 1, maxCalls: 1, signal: controller.signal }))
+    await expect(runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 1, signal: controller.signal }))
       .rejects.toBeInstanceOf(LlmAbortedError);
     expect(calls).toHaveLength(1);
   });
@@ -247,7 +271,7 @@ describe("completeWithReadTool 的中止", () => {
       }
     };
     const error = await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5, maxCalls: 5,
+      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5,
       skills: { brief: "可用技能：\n- tutor-cost-audit：对账", bodyOf: (name) => (name === "tutor-cost-audit" ? "第一步：看 llm.log。" : undefined) },
       external: externalFor(externalTool, async () => ({ text: "外部正文。", audit }))
     }).then(() => undefined, (caught: unknown) => caught);
@@ -279,7 +303,7 @@ describe("completeWithReadTool 的中止", () => {
         return { text: "", finishReason: "tool_calls", toolCalls: [{ id: "c3", name: "read_file", argumentsJson: JSON.stringify({ path: "tool-loop.ts" }) }] };
       }
     };
-    const error = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5, maxCalls: 5, signal: controller.signal })
+    const error = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 5, signal: controller.signal })
       .then(() => undefined, (caught: unknown) => caught);
     expect(error).toBeInstanceOf(LlmAbortedError);
     expect(n, "中止后不该把第二趟的工具调用真执行掉").toBe(2);
@@ -301,7 +325,7 @@ describe("completeWithReadTool 的 search_code 集成", () => {
       readCall("c2", "read-file.ts"),
       { text: "先搜后读的回答。", finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 1, search: corpus });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, search: corpus });
     expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file", "search_code", "grep_code"]);
     const searchResult = calls[1].messages?.find((message) => message.role === "tool");
     expect(searchResult?.content).toContain('search_code "read"');
@@ -316,7 +340,7 @@ describe("completeWithReadTool 的 search_code 集成", () => {
       searchCall("c1", "read"),
       { text: "收尾。", finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 2, maxCalls: 3 });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 2 });
     expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file"]);
     const unknown = calls[1].messages?.find((message) => message.role === "tool");
     expect(unknown?.content).toContain("当前操作没有开放检索。");
@@ -330,7 +354,7 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
 
   it("什么都不传时工具清单逐字不变（默认关闭不是靠开关，是靠不加）", async () => {
     const { provider, calls } = scriptedProvider([{ text: "答。", finishReason: "stop" }]);
-    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2, maxCalls: 2 });
+    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2 });
     expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file"]);
   });
 
@@ -340,7 +364,7 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
       { text: "照做法答。", finishReason: "stop" }
     ]);
     const result = await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2, maxCalls: 2,
+      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2,
       skills: { brief: "可用技能：\n- tutor-cost-audit：对账", bodyOf: (name) => (name === "tutor-cost-audit" ? "第一步：看 llm.log。" : undefined) }
     });
     expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file", "read_skill"]);
@@ -350,7 +374,7 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
     // 正文为空与没装是两件事：found 仍为 true。
     const blank = await runLoop({
       provider: scriptedProvider([{ text: "", toolCalls: [{ id: "b1", name: "read_skill", argumentsJson: JSON.stringify({ name: "empty-skill" }) }], finishReason: "tool_calls" }, { text: "答。", finishReason: "stop" }]).provider,
-      repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2, maxCalls: 2,
+      repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2,
       skills: { brief: "可用技能：\n- empty-skill：一份还没写正文的技能。", bodyOf: (name) => (name === "empty-skill" ? "" : undefined) }
     });
     expect(blank.skillReads).toEqual([{ skill: "empty-skill", chars: 0, found: true, occurredAt: expect.any(String) }]);
@@ -368,7 +392,7 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
       { text: "答。", finishReason: "stop" }
     ]);
     const result = await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5, maxCalls: 1,
+      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5,
       external: externalFor(externalTool, async () => ({ text: "外部正文。", audit }))
     });
     expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file", "mcp__docs__lookup"]);
@@ -388,7 +412,7 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
     ]);
     const frames: ReadToolProgress[] = [];
     await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 6, maxCalls: 5,
+      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 6,
       skills: { brief: "可用技能：demo", bodyOf: () => "做法。" },
       diagram: { apply: () => "已落成一张图。" },
       facts: { apply: () => "在册：分层。" },
@@ -412,10 +436,10 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
       { text: "答。", finishReason: "stop" }
     ]);
     const result = await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5, maxCalls: 5,
+      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5,
       external: externalFor(externalTool, async () => { fired += 1; return { text: "外部正文。", audit: { server: "docs", tool: "lookup", argsChars: 2, argsHash: "0", resultChars: 6, masked: 0, ok: true, ms: 1 } }; }, { maxCalls: 1 })
     });
-    expect((calls[2].messages ?? []).find((message) => message.toolCallId === "e2")?.content).toContain("最多打 1 次");
+    expect((calls[2].messages ?? []).find((message) => message.toolCallId === "e2")?.content, "同参第二次调用先被「已查过」拦下").toContain("已经用同样参数调过");
     expect(fired).toBe(1);
     expect(result.mcpCalls).toHaveLength(1);
   });
@@ -426,7 +450,7 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
       { text: "带保留答。", finishReason: "stop" }
     ]);
     const result = await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 3, maxCalls: 2,
+      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 3,
       external: externalFor(externalTool, async () => ({ text: "外部工具没连上。", audit: { server: "docs", tool: "lookup", argsChars: 2, argsHash: "0", resultChars: 8, masked: 0, ok: false, ms: 1, error: "timeout" } }))
     });
     expect((calls[1].messages ?? []).find((message) => message.toolCallId === "e1")?.content).toContain("没连上");
@@ -458,7 +482,7 @@ describe("按需工具（schema 超预算时收进目录）", () => {
       { text: "", toolCalls: [{ id: "c1", name: "tool_call", argumentsJson: JSON.stringify({ name: "mcp__srv__big", arguments: { q: "x" } }) }], finishReason: "tool_calls" },
       { text: "答完。", finishReason: "stop" }
     ]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 4, maxCalls: 3, external });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 4, external });
     expect(calls[0].tools?.map((tool) => tool.name)).toEqual(["read_file", "tool_inspect", "tool_call"]);
     expect(calls[0].system, "目录不大时内联进 system，模型不必先搜").toContain("mcp__srv__big");
     expect(calls[1].messages?.find((message) => message.toolCallId === "i1")?.content).toContain("参数很多");
@@ -481,13 +505,15 @@ describe("compactTurnContext", () => {
 
   it("工具结果只完整保留最近几轮，更早的折叠掉正文、留下「哪个文件第几到第几行」", () => {
     const messages = roundsOf(TOOL_CONTEXT_KEEP_ROUNDS + 2);
-    compactTurnContext(messages);
+    // 窗口按占用比例触发；这里给一个很小的窗口，保证越过 60%
+    compactTurnContext(messages, { window: 1_000 });
     const results = tools(messages);
     const folded = results.slice(0, 2);
     const intact = results.slice(2);
     for (const message of folded) {
       expect(message.content.length, "折叠后还留着整份正文等于没折").toBeLessThan(400);
       expect(message.content).toContain("已折叠");
+      expect(message.content, "不再引导重读").toContain("不要用同样的参数再调一次");
       expect(message.content, "抬头在：模型据此知道自己读过哪一段，不会重复读也不会说成读取失败").toContain("文件 f");
       expect(message.content).toContain("第 1-200 行");
       expect(message.content).toContain("offset=201");
@@ -497,7 +523,7 @@ describe("compactTurnContext", () => {
 
   it("reasoning 一律丢，只有最近一次工具调用那条留着（协议要求原样回传）", () => {
     const messages = roundsOf(TOOL_CONTEXT_KEEP_ROUNDS + 2);
-    compactTurnContext(messages);
+    compactTurnContext(messages, { window: 1_000 });
     const kept = assistants(messages);
     expect(kept.slice(0, -1).every((message) => message.reasoningContent === undefined), "推理 token 是账单大头，且下一轮用不上").toBe(true);
     expect(kept.at(-1)?.reasoningContent).toBe(`推理${TOOL_CONTEXT_KEEP_ROUNDS + 2}`);
@@ -512,10 +538,11 @@ describe("compactTurnContext", () => {
     expect(assistants(messages).slice(0, -1).every((message) => message.reasoningContent === undefined)).toBe(true);
   });
 
-  it("轮数还没超过保留窗口时正文一字不动，reasoning 照丢", () => {
+  it("窗口占用不到触发线时正文一字不动，reasoning 照丢", () => {
     const messages = roundsOf(TOOL_CONTEXT_KEEP_ROUNDS);
     const bodies = tools(messages).map((message) => message.content);
-    compactTurnContext(messages);
+    // 大窗口 = 占用远低于 60%，不折叠
+    compactTurnContext(messages, { window: 10_000_000 });
     expect(tools(messages).map((message) => message.content)).toEqual(bodies);
     expect(assistants(messages).map((message) => message.reasoningContent)).toEqual([undefined, `推理${TOOL_CONTEXT_KEEP_ROUNDS}`]);
   });
@@ -555,7 +582,7 @@ describe("回合检查点与预算闸门", () => {
   it("每完成一轮存一份快照，答完就清空", async () => {
     const tracker = fakeChannel();
     const { provider, calls } = scriptedProvider([readCall("c1", "read-file.ts"), { text: "答完。", finishReason: "stop" }]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 3, maxCalls: 5, checkpoint: tracker.channel });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 3, checkpoint: tracker.channel });
     expect(tracker.saved()).toEqual([{ round: 1 }]);
     expect(tracker.cleared(), "答完了还留着残局，下一次就会误续一个已经结束的回合").toBe(1);
     expect(result.resumedFromRound).toBeUndefined();
@@ -565,7 +592,7 @@ describe("回合检查点与预算闸门", () => {
   it("有残局就从那一轮接着开火：不重放首轮，已读到的正文直接在场", async () => {
     const tracker = fakeChannel({ round: 1, state: emptyState(1) });
     const { provider, calls } = scriptedProvider([{ text: "接上了。", finishReason: "stop" }]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "换了一份新的首问原文", maxTokens: 100, temperature: 0, maxRounds: 3, maxCalls: 5, checkpoint: tracker.channel });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "换了一份新的首问原文", maxTokens: 100, temperature: 0, maxRounds: 3, checkpoint: tracker.channel });
     expect(calls).toHaveLength(1);
     expect(calls[0].user, "续跑不带 user：首轮已经在 messages[0] 里，再给一份会重复付一遍上下文").toBeUndefined();
     expect(calls[0].messages?.[0].content).toBe("首问原文");
@@ -578,7 +605,7 @@ describe("回合检查点与预算闸门", () => {
   it("残局里的读文件额度跟着状态回来：续跑不会把已经用掉的额度重新花一遍", async () => {
     const tracker = fakeChannel({ round: 1, state: emptyState(1) });
     const { provider, calls } = scriptedProvider([readCall("c2", "tool-loop.ts"), { text: "答完。", finishReason: "stop" }]);
-    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5, maxCalls: 2, checkpoint: tracker.channel });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5, checkpoint: tracker.channel });
     // 额度 2：残局已用掉 1 次，这一轮用掉第 2 次后收尾。
     expect(result.fileReads.map((read) => read.path)).toEqual(["read-file.ts", "tool-loop.ts"]);
     expect(result.rounds).toBe(2);
@@ -597,7 +624,7 @@ describe("回合检查点与预算闸门", () => {
         throw new Error("端点 500");
       }
     };
-    await expect(runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 3, maxCalls: 5, checkpoint: tracker.channel })).rejects.toThrow("端点 500");
+    await expect(runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 3, checkpoint: tracker.channel })).rejects.toThrow("端点 500");
     expect(tracker.saved()).toEqual([{ round: 1 }, { round: 1, stoppedReason: "error" }]);
     expect(tracker.cleared(), "残局就是给人续的，清了等于白死一次").toBe(0);
   });
@@ -607,7 +634,7 @@ describe("回合检查点与预算闸门", () => {
     const controller = new AbortController();
     controller.abort();
     const { provider } = scriptedProvider([readCall("c1", "read-file.ts"), { text: "不该出现。", finishReason: "stop" }]);
-    await expect(runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 1, maxCalls: 1, signal: controller.signal, checkpoint: tracker.channel }))
+    await expect(runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 1, signal: controller.signal, checkpoint: tracker.channel }))
       .rejects.toBeInstanceOf(LlmAbortedError);
     expect(tracker.saved(), "中止不留残局：替他续跑是违背他的意图").toEqual([]);
     expect(tracker.cleared()).toBe(1);
@@ -617,7 +644,7 @@ describe("回合检查点与预算闸门", () => {
     let asked = 0;
     const { provider, calls } = scriptedProvider([readCall("c1", "read-file.ts"), { text: "收尾。", finishReason: "stop" }]);
     const result = await runLoop({
-      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5, maxCalls: 5,
+      provider, repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 5,
       budgetGuard: () => { asked += 1; return asked === 1 ? "本仓库本月预算（5）已经用完，这是本次对话的最后一趟调用。" : undefined; }
     });
     expect(result.fileReads, "到线那一轮不该再把工具调用执行掉").toEqual([]);
@@ -672,7 +699,7 @@ describe("到限中断（架构全景那一档：不出成品，留快照等重�
     const { provider, calls } = loopingProvider();
     const log: string[] = [];
     const seen: TurnLoopState[] = [];
-    const result = await runLoop({ provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 3, maxCalls: 4, interruptAtLimit: true, checkpoint: spyChannel(log, seen) });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 3, interruptAtLimit: true, checkpoint: spyChannel(log, seen) });
     expect(calls.length, "中断就不该再有收尾那一趟调用（那一趟是过去硬答一句的钱）").toBe(4);
     expect(result.interrupted).toMatchObject({ reason: "rounds" });
     expect(result.stoppedBy).toBe("rounds");
@@ -687,7 +714,7 @@ describe("到限中断（架构全景那一档：不出成品，留快照等重�
   it("预算到线：同一档结局、同一个原因位", async () => {
     const { provider, calls } = loopingProvider();
     const log: string[] = [];
-    const result = await runLoop({ provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 10, maxCalls: 4, interruptAtLimit: true, budgetGuard: () => "本仓库本月预算（5）已经用完。", checkpoint: spyChannel(log, []) });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 10, interruptAtLimit: true, budgetGuard: () => "本仓库本月预算（5）已经用完。", checkpoint: spyChannel(log, []) });
     expect(calls.length).toBe(1);
     expect(result.interrupted?.reason).toBe("budget");
     expect(result.interrupted?.detail).toContain("预算");
@@ -702,10 +729,10 @@ describe("到限中断（架构全景那一档：不出成品，留快照等重�
       clear: () => { states.clear(); }
     };
     const once = loopingProvider();
-    await runLoop({ provider: once.provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 1, maxCalls: 4, interruptAtLimit: true, checkpoint: channel });
+    await runLoop({ provider: once.provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 1, interruptAtLimit: true, checkpoint: channel });
     expect(states.size, "中断该留下一份快照").toBe(1);
     const again = resumingProvider();
-    const resumed = await runLoop({ provider: again.provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 1, maxCalls: 4, interruptAtLimit: true, checkpoint: channel });
+    const resumed = await runLoop({ provider: again.provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 1, interruptAtLimit: true, checkpoint: channel });
     expect(resumed.resumedFromRound, "同一句、同一模型、同一份系统提示 ⇒ 接得上，用户点重试不该是从头再来").toBe(1);
     const carried = again.calls[0].messages ?? [];
     expect(carried.some((message) => message.role === "tool" && message.content.includes("这一轮在这里中断")), "续跑的请求里得带着中断那一句，否则模型不知道自己是接着做的").toBe(true);
@@ -720,11 +747,11 @@ describe("到限中断（架构全景那一档：不出成品，留快照等重�
       save: (key, state) => { states.set(key, { round: state.rounds, state }); },
       clear: () => { states.clear(); }
     };
-    const stopped = await runLoop({ provider: loopingProvider().provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 2, maxCalls: 4, interruptAtLimit: true, checkpoint: channel });
+    const stopped = await runLoop({ provider: loopingProvider().provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 2, interruptAtLimit: true, checkpoint: channel });
     expect(stopped.interrupted?.reason).toBe("rounds");
 
     const again = resumingProvider();
-    const resumed = await runLoop({ provider: again.provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 2, maxCalls: 4, interruptAtLimit: true, checkpoint: channel });
+    const resumed = await runLoop({ provider: again.provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 2, interruptAtLimit: true, checkpoint: channel });
     expect(resumed.resumedFromRound, "接上的正是中断那一轮之后").toBe(2);
     // 中断那次已把累计轮数顶满：闸门按本次请求内的轮数判。
     expect(resumed.interrupted, "重试是「再给一次机会」，不是「再撞一次同一道闸」").toBeUndefined();
@@ -735,7 +762,7 @@ describe("到限中断（架构全景那一档：不出成品，留快照等重�
   it("不开这一档就还是老结局：回绝掉挂着的调用，再发一趟不带工具的收尾", async () => {
     const { provider, calls } = loopingProvider();
     const log: string[] = [];
-    const result = await runLoop({ provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 2, maxCalls: 4, checkpoint: spyChannel(log, []) });
+    const result = await runLoop({ provider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 2, checkpoint: spyChannel(log, []) });
     expect(calls.length, "两趟取证 + 回绝后收尾那一趟").toBe(4);
     expect(calls[3].tools, "收尾那一趟不带工具").toBeUndefined();
     expect(result.interrupted).toBeUndefined();
@@ -775,7 +802,7 @@ describe("技能面与文件面的开关（出题、答疑与问答共用一条�
 describe("ask_user（回合内提问：问句即本轮正文，快照留着等认领）", () => {
   const facets = ["range", "goal"] as ("range" | "goal")[];
   const askCall = (id: string, args: Record<string, unknown>): LlmCompletion => ({ text: "", toolCalls: [{ id, name: "ask_user", argumentsJson: JSON.stringify(args) }], finishReason: "tool_calls" });
-  const base = { provider: undefined as unknown as LlmProvider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 4, maxCalls: 4 };
+  const base = { provider: undefined as unknown as LlmProvider, repoPath, system: "s", user: "画张图", maxTokens: 700, temperature: 0, maxRounds: 4 };
   /** 照 `turn_checkpoint` 的取行口径重演：哈希那条路跳过 `await_user`。 */
   function fakeStore() {
     const rows: { inputHash: string; stoppedReason?: string; promptHash?: string; pendingToolCallId?: string; state: TurnLoopState }[] = [];

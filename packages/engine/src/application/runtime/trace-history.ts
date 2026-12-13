@@ -131,7 +131,7 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
   const usage = [...ordered].reverse().find((event) => event.type === "token_usage");
   const invariant = ordered.find((event) => event.type === "turn_invariant" && Boolean(event.payload.failed));
   const stopped = loop?.payload.stopped_by;
-  const limited = stopped === "budget" || stopped === "rounds" || stopped === "reads";
+  const limited = stopped === "budget" || stopped === "rounds";
   const aborted = Boolean(canceled) || ordered.some((event) => event.type === "turn_aborted") || loop?.payload.aborted === true || loop?.payload.outcome === "aborted";
   const status: TraceHistoryRun["status"] = aborted ? "aborted" : declined || loop?.payload.outcome === "failed" ? "error" : limited ? "limited" : "ok";
   const threadId = ordered.find((event) => event.sessionId)?.sessionId;
@@ -186,7 +186,6 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
   if (inputTokens !== undefined || outputTokens !== undefined) parts.push(`输入 ${inputTokens ?? 0} / 输出 ${outputTokens ?? 0}`);
   if (stopped === "budget") parts.push("预算到线");
   else if (stopped === "rounds") parts.push("轮次用完");
-  else if (stopped === "reads") parts.push("读取额度用完");
   if (invariant) parts.push("复检失守");
 
   const steps: AgentTracePayload[] = [];
