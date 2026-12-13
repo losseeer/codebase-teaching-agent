@@ -104,7 +104,9 @@ export async function runMapChat(
     // 发起前结算这条线程上不会再被回答的提问
     settleStaleAsks(repository, threadJournal, turn.threadId, input.resumeAsk);
     const threadEvents = repository.audit.read().filter((event) => event.sessionId === turn.threadId);
-    const askGiven = !(input.scopePaths?.length || input.path) && consecutiveAskedTurns(threadEvents) < ASK_STREAK_LIMIT;
+    // 用户刚回答过就是澄清链的正常延续，不受「连续追问」上限约束；上限只防模型自问自答不交付。
+    const askGiven = !(input.scopePaths?.length || input.path)
+      && (Boolean(input.resumeAsk) || consecutiveAskedTurns(threadEvents) < ASK_STREAK_LIMIT);
     let writtenDiagram: { id: string; name: string } | undefined;
     const result = await mapChat({
       profile: profileStore.profileForPrompt(),

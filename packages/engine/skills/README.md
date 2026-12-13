@@ -28,7 +28,7 @@ description: 对账一次对话花了多少钱、哪些源码出过门：先看�
 
 | 技能 | 干什么 |
 | --- | --- |
-| `project-visualization` | 画图：定图类型与范围 → 按图种读 `architecture.md` / `flow.md` / `sequence.md` 取证据 → 读源码补语义 → `set_diagram` 一次写完整张图 |
+| `project-visualization` | 画图九步：定目标 → 取静态产物 → 定范围粒度 → 提元素与关系 → 选图种 → 布局 → 检查 → 优化；图种细则按需读 `architecture.md` / `flow.md` / `sequence.md` |
 | `teach-code-concepts` | 讲机制：先用代码证据判主题（OS / 网络 / 数据结构 / 后端），再取 `os.md`｜`cn.md`｜`ds.md`｜`backend.md` 那一份，按六步讲 | 
 | `exercise-code-concepts` | 出机制题：考点要「改一笔就能改变测试结果」，题型映射与替身注意在正文，主题细节同样按四份附属文件取 |
 
