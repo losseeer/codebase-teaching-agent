@@ -138,6 +138,10 @@ export /** 协议给的默认值（不是环境变量，也不是用户配置）
 interface LlmProtocolDefaults {
   baseUrl: string;
   timeoutMs: number;
+  /** 生效的上下文窗口（token）：占位符直接显示这个数。 */
+  contextWindow: number;
+  /** 单次输出的缺省预算（token）。 */
+  maxOutputTokens: number;
 }
 
 /** 单价某一档的来源：runtime=LLM 配置框，env=.env，unset=两层都没配。 */

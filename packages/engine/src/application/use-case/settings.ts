@@ -5,7 +5,8 @@ import { LLM_PROVIDERS, PRICING_KEYS, THINKING_EFFORTS, effectiveLlmConfig, getL
 /** 思考档位取值 = 运行时清单的成员。 */
 type ThinkingEffort = (typeof THINKING_EFFORTS)[number];
 import { isThinkingEffortSupported, resolveThinkingCapability, supportedThinkingEfforts } from "../../adapter/outbound/llm/thinking.js";
-import { llmProfileStore, repositoryOr404, teachingLlm } from "../../infrastructure/composition-root.js";
+import { DEFAULT_MAX_TOKENS } from "../port/llm-provider.js";
+import { contextWindowTokens, llmProfileStore, repositoryOr404, teachingLlm } from "../../infrastructure/composition-root.js";
 
 /**
   配置与成本面的用例：运行时 LLM 设置（含密钥掩码）、每仓预算、成本读数。
@@ -48,7 +49,13 @@ export function llmSettingsView(): Record<string, unknown> {
   const active = teachingProviderStatus(teachingLlm());
   return {
     ...publicLlmSettings(),
-    defaults: { baseUrl: fallback.baseUrl, timeoutMs: fallback.timeoutMs },
+    defaults: {
+      baseUrl: fallback.baseUrl,
+      timeoutMs: fallback.timeoutMs,
+      // 占位符要显示「不填会用什么」，这两个数就是那个值
+      contextWindow: contextWindowTokens(),
+      maxOutputTokens: DEFAULT_MAX_TOKENS
+    },
     pricing: currentPricing(),
     pricingSources: { input: pricingSourceOf("input"), output: pricingSourceOf("output"), cacheHit: pricingSourceOf("cacheHit") },
     activeModel: active.model,

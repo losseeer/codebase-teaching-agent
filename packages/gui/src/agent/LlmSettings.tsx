@@ -175,7 +175,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
           title={`${status.text} · 点击配置模型与连接`}
           onClick={() => setOpen((value) => !value)}
         >
-          <Icon name={status.local ? "alert" : "settings"} size={14} />模型设置
+          <Icon name={status.local ? "alert" : "settings"} size={14} />模型与计价
         </button>
       )}
       {confirmDrop ? (
@@ -323,7 +323,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                       numeric
                       inlineNote
                       value={llm?.timeoutMs ?? ""}
-                      placeholder={`默认 ${String(Math.round((llm?.defaults.timeoutMs ?? 12000) / 1000))} 秒`}
+                      placeholder={String(llm?.defaults.timeoutMs ?? 12000)}
                       disabled={!llm}
                       note="毫秒"
                       onCommit={(timeoutMs) => updateLlm({ timeoutMs })}
@@ -338,19 +338,19 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                       numeric
                       inlineNote
                       value={activeProfile?.contextWindow ?? ""}
-                      placeholder="留空按全局窗口"
+                      placeholder={String(llm?.defaults.contextWindow ?? "")}
                       disabled={!activeProfile}
-                      note="预算基准"
+                      note="token"
                       onCommit={(contextWindow) => updateCapacity({ contextWindow })}
                     />
                     <TextSetting
-                      label="单次输出"
+                      label="LLM单次最大输出"
                       numeric
                       inlineNote
                       value={activeProfile?.maxOutputTokens ?? ""}
-                      placeholder="留空不设上限"
+                      placeholder={String(llm?.defaults.maxOutputTokens ?? "")}
                       disabled={!activeProfile}
-                      note="超出即压到上限"
+                      note="token"
                       onCommit={(maxOutputTokens) => updateCapacity({ maxOutputTokens })}
                     />
                   </div>
@@ -410,10 +410,11 @@ const THINKING_EFFORT_LABEL: Record<"off" | "low" | "high" | "max", string> = {
 };
 
 /** 单价占位：留空时展示 .env 的值。 */
+/** 单价占位：直接显示当前生效的数值，两层都没配才留空。 */
 function ratePlaceholder(llm: LlmSettings | null, key: "input" | "output" | "cacheHit"): string {
-  const fromEnv = llm?.pricingSources?.[key] === "env";
-  const value = llm?.pricing ? money(key === "input" ? llm.pricing.inputPerMillionUsd : key === "output" ? llm.pricing.outputPerMillionUsd : llm.pricing.cacheHitPerMillionUsd) : "";
-  return fromEnv ? `默认 ${value}` : "未配置";
+  const source = llm?.pricingSources?.[key];
+  if (!source || source === "unset" || !llm?.pricing) return "";
+  return money(key === "input" ? llm.pricing.inputPerMillionUsd : key === "output" ? llm.pricing.outputPerMillionUsd : llm.pricing.cacheHitPerMillionUsd);
 }
 
 /** 三档里是否至少一档在计价；口径与引擎 pricingIsConfigured 一致。 */
