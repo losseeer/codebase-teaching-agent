@@ -356,21 +356,23 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                   </div>
                 </div>
                 <div className="field-section">
-                  <div className="section-title">单价 · 每百万 token</div>
+                  <div className="section-title">单价</div>
                   <div className="field-grid three">
                     <TextSetting
                       label="输入"
                       numeric
                       inlineNote
+                      note="元/百万"
                       value={llm?.inputUsdPerMillion ?? ""}
                       placeholder={ratePlaceholder(llm, "input")}
                       disabled={!llm}
                       onCommit={(inputUsdPerMillion) => updateLlm({ inputUsdPerMillion })}
                     />
                     <TextSetting
-                      label="命中"
+                      label="输入命中"
                       numeric
                       inlineNote
+                      note="元/百万"
                       value={llm?.cacheHitUsdPerMillion ?? ""}
                       placeholder={ratePlaceholder(llm, "cacheHit")}
                       disabled={!llm}
@@ -380,6 +382,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                       label="输出"
                       numeric
                       inlineNote
+                      note="元/百万"
                       value={llm?.outputUsdPerMillion ?? ""}
                       placeholder={ratePlaceholder(llm, "output")}
                       disabled={!llm}
@@ -430,7 +433,7 @@ function pricingReadout(llm: LlmSettings): string {
   if (!p) return "单价读数未返回";
   if (!pricingLive(llm)) return "三种单价都没填，金额恒为 ¥0.0000，额度上限不会触发";
   const source = (key: "input" | "output" | "cacheHit"): string => ({ runtime: "界面", env: ".env", unset: "未配" })[llm.pricingSources?.[key] ?? "unset"];
-  return `按 输入 ${money(p.inputPerMillionUsd)}（${source("input")}）· 命中 ${money(p.cacheHitPerMillionUsd)}（${source("cacheHit")}）· 输出 ${money(p.outputPerMillionUsd)}（${source("output")}）计价`;
+  return `按 输入 ${money(p.inputPerMillionUsd)}（${source("input")}）· 输入命中 ${money(p.cacheHitPerMillionUsd)}（${source("cacheHit")}）· 输出 ${money(p.outputPerMillionUsd)}（${source("output")}）计价`;
 }
 
 /** 金额格式化；undefined 显示「按输入价」。 */
