@@ -65,25 +65,17 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
     }
   };
 
-  /** 切换失败的那套：留着 id 与原因，让用户能强制切过去修它。 */
-  const [blockedSwitch, setBlockedSwitch] = useState<{ id: string; name: string; reason: string } | null>(null);
-  const activate = async (id: string, force = false): Promise<void> => {
+  const activate = async (id: string): Promise<void> => {
     setActivating(true);
     setRejected(null);
-    setBlockedSwitch(null);
     try {
-      const next = await api.activateLlmProfile(id, force);
+      const next = await api.activateLlmProfile(id);
       setProfiles(next);
       setLlm(await api.getLlmSettings());
       showToast(next.notice ?? `已切换到「${next.profiles.find((item) => item.id === id)?.name ?? id}」`);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : "切换失败";
-      setRejected(reason);
+      setRejected(error instanceof Error ? error.message : "切换失败");
       toastFailure("切换失败", error);
-      // 连不通也要能切过去改它，否则这条配置既改不了也删不掉
-      if (/连接失败/.test(reason)) {
-        setBlockedSwitch({ id, name: profiles?.profiles.find((item) => item.id === id)?.name ?? id, reason });
-      }
     } finally {
       setActivating(false);
     }
@@ -287,16 +279,8 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                   </>
                 )}
               </div>
-              {activating ? <p className="field-note">正在检测连接…</p> : null}
+              {activating ? <p className="field-note">正在切换…</p> : null}
               {rejected ? <p className="error-message" role="alert">{rejected}</p> : null}
-              {blockedSwitch ? (
-                <div className="blocked-switch">
-                  <p className="field-note">「{blockedSwitch.name}」连不通，但可以先切过去再改地址或模型。</p>
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={activating} onClick={() => void activate(blockedSwitch.id, true)}>
-                    仍然切换
-                  </button>
-                </div>
-              ) : null}
               <div className="field-grid two">
                 <TextSetting
                   label="模型名称"
