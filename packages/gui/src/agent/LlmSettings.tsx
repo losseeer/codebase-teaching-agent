@@ -139,6 +139,20 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
       .then((next) => {
         setLlm(next);
         setRejected(null);
+        // 同时落进当前这套配置：只写运行时会让人以为改的是配置，一切换就没了，
+        // 反过来某次「另存为配置」还会把混合态存成新配置。
+        const toProfile = {
+          ...(partial.provider ? { provider: partial.provider } : {}),
+          ...(partial.model !== undefined ? { model: partial.model } : {}),
+          ...(partial.baseUrl !== undefined ? { baseUrl: partial.baseUrl } : {}),
+          ...(partial.apiKey !== undefined ? { apiKey: partial.apiKey } : {}),
+          ...(partial.inputUsdPerMillion !== undefined ? { inputUsdPerMillion: partial.inputUsdPerMillion } : {}),
+          ...(partial.outputUsdPerMillion !== undefined ? { outputUsdPerMillion: partial.outputUsdPerMillion } : {}),
+          ...(partial.cacheHitUsdPerMillion !== undefined ? { cacheHitUsdPerMillion: partial.cacheHitUsdPerMillion } : {})
+        };
+        if (profiles?.activeId && Object.keys(toProfile).length) {
+          api.saveLlmProfile({ id: profiles.activeId, ...toProfile }).then(setProfiles).catch(() => undefined);
+        }
       })
       .catch((error: unknown) => {
         setLlm(previous);
@@ -362,7 +376,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                       label="输入"
                       numeric
                       inlineNote
-                      note="元/百万"
+                      note="元/百万token"
                       value={llm?.inputUsdPerMillion ?? ""}
                       placeholder={ratePlaceholder(llm, "input")}
                       disabled={!llm}
@@ -372,7 +386,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                       label="输入命中"
                       numeric
                       inlineNote
-                      note="元/百万"
+                      note="元/百万token"
                       value={llm?.cacheHitUsdPerMillion ?? ""}
                       placeholder={ratePlaceholder(llm, "cacheHit")}
                       disabled={!llm}
@@ -382,7 +396,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
                       label="输出"
                       numeric
                       inlineNote
-                      note="元/百万"
+                      note="元/百万token"
                       value={llm?.outputUsdPerMillion ?? ""}
                       placeholder={ratePlaceholder(llm, "output")}
                       disabled={!llm}
