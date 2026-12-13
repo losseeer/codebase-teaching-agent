@@ -847,3 +847,7 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .field .lbl-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .field .lbl-note { font-size: var(--fs-11); color: var(--ink-3); font-weight: 400; white-space: nowrap; }
 .llm-settings .text-input { height: 34px; }
+
+/* 切换失败时的出口：切过去才能改或删这条配置 */
+.blocked-switch { display: flex; align-items: center; gap: var(--sp-2); justify-content: space-between; }
+.blocked-switch .field-note { margin: 0; }

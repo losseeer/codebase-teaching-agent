@@ -138,11 +138,12 @@ export async function testProfileUseCase(input: {
   return failure ? { ok: false, message: failure } : { ok: true };
 }
 
-export async function activateProfileUseCase(id: string): Promise<ProfileResult<ProfileView>> {
+export async function activateProfileUseCase(id: string, options: { force?: boolean } = {}): Promise<ProfileResult<ProfileView>> {
   const profile = llmProfileStore.readProfileFile().profiles.find((item) => item.id === id);
   if (!profile) return { ok: false, failure: "not-found", message: "这套配置不存在。" };
+  // force：检查照做，但不阻断——配置写错时也必须能切过去，否则改不了、也删不掉。
   const failure = await preflight(profile);
-  if (failure) return { ok: false, failure: "preflight", message: `连接失败：${failure}（未切换）` };
+  if (failure && !options.force) return { ok: false, failure: "preflight", message: `连接失败：${failure}（未切换）` };
   // 只覆盖连接与计价；思考档位、超时留作全局设置
   const thinking = llmRuntime.getLlmRuntimeSettings().thinking;
   const keepThinking = thinking === "auto" || llmThinking.isThinkingEffortSupported(profile.model, thinking);
@@ -162,6 +163,7 @@ export async function activateProfileUseCase(id: string): Promise<ProfileResult<
   return {
     ok: true,
     value: llmProfileStore.publicProfileView(),
-    ...(keepThinking ? {} : { notice: "思考档位已重置为「自动」：该模型不支持原档位。" })
+    ...(keepThinking ? {} : { notice: "思考档位已重置为「自动」：该模型不支持原档位。" }),
+    ...(failure ? { notice: `已切换，但这套配置连不通：${failure}。修好之前对话用不了。` } : {})
   };
 }

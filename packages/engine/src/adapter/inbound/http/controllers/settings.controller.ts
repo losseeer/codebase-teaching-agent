@@ -70,7 +70,8 @@ export function registerSettingsRoutes(app: FastifyInstance): void {
   });
 
   app.post<{ Params: { id: string } }>("/api/llm/profiles/:id/activate", async (request, reply) => {
-    const result = await activateProfileUseCase(request.params.id);
+    const body = (request.body ?? {}) as { force?: unknown };
+    const result = await activateProfileUseCase(request.params.id, { force: body.force === true });
     return result.ok ? profileReply(reply, result) : rejectedProfile(reply, result.failure, result.message);
   });
 

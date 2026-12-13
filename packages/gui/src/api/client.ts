@@ -311,7 +311,7 @@ export const api = {
   captureLlmProfile: (name: string) => request<LlmProfilesView>("/api/llm/profiles/capture", { method: "POST", body: JSON.stringify({ name }) }),
   saveLlmProfile: (payload: { id?: string; name?: string; provider?: string; model?: string; baseUrl?: string; apiKey?: string; inputUsdPerMillion?: string; outputUsdPerMillion?: string; cacheHitUsdPerMillion?: string; contextWindow?: string; maxOutputTokens?: string }) => request<LlmProfilesView>("/api/llm/profiles", { method: "POST", body: JSON.stringify(payload) }),
   deleteLlmProfile: (id: string) => request<LlmProfilesView>(`/api/llm/profiles/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  activateLlmProfile: (id: string) => request<LlmProfilesView>(`/api/llm/profiles/${encodeURIComponent(id)}/activate`, { method: "POST" }),
+  activateLlmProfile: (id: string, force = false) => request<LlmProfilesView>(`/api/llm/profiles/${encodeURIComponent(id)}/activate`, { method: "POST", body: JSON.stringify({ force }) }),
   testLlmProfile: (payload: { id?: string; provider?: string; model?: string; baseUrl?: string; apiKey?: string }) => request<{ ok: boolean }>("/api/llm/profiles/test", { method: "POST", body: JSON.stringify(payload) }),
   submitImport: (path: string, summaryHeaderComments?: boolean) => request<ImportJob>("/api/imports", { method: "POST", body: JSON.stringify({ path, ...(summaryHeaderComments === undefined ? {} : { summaryHeaderComments }) }) }),
   /** 打开本机目录选择窗口；取消不是错误。 */
