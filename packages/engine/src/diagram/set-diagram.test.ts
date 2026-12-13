@@ -247,6 +247,35 @@ describe("applyDiagramEdit：边的可信度只降不升", () => {
     f.database.close();
   });
 
+  it("省略 diagram 的 draw 改画布上正打开的那张；传 new 才另起一张", () => {
+    const f = fixture();
+    const first = applyDiagramEdit(f.context, {
+      edit: { action: "draw", name: "原图", body: { groups: [], nodes: [{ id: "a", kind: "note", label: "开始", x: 0, y: 0, text: "" }], edges: [] } }
+    }, "agent");
+    expect(first.ok, first.text).toBe(true);
+    const openId = first.diagram!.id;
+
+    // 画布打开着这张，用户说「迭代一版」：省略 diagram 应当原地更新
+    const edited = applyDiagramEdit({ ...f.context, openDiagramId: openId }, {
+      edit: { action: "draw", name: "随便什么名字", body: { groups: [], nodes: [
+        { id: "a", kind: "note", label: "开始", x: 0, y: 0, text: "" },
+        { id: "b", kind: "note", label: "校验", x: 0, y: 120, text: "" }
+      ], edges: [{ id: "e1", from: "a", to: "b", origin: "code" }] } }
+    }, "agent");
+    expect(edited.ok, edited.text).toBe(true);
+    expect(edited.diagram!.id, "落回画布那张，不是新建").toBe(openId);
+    expect(f.context.store.list().length, "图库里仍然只有一张").toBe(1);
+
+    // 显式 new：另起一张
+    const another = applyDiagramEdit({ ...f.context, openDiagramId: openId }, {
+      diagram: "new", edit: { action: "draw", name: "第二张", body: { groups: [], nodes: [{ id: "a", kind: "note", label: "开始", x: 0, y: 0, text: "" }], edges: [] } }
+    }, "agent");
+    expect(another.ok, another.text).toBe(true);
+    expect(another.diagram!.id).not.toBe(openId);
+    expect(f.context.store.list().length).toBe(2);
+    f.database.close();
+  });
+
   it("便签可以带 ref：指得到实现就留着，核不上就整张拒掉", () => {
     const f = fixture();
     const ok = applyDiagramEdit(f.context, {

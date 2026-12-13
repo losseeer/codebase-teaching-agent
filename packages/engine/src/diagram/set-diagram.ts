@@ -36,6 +36,8 @@ export interface DiagramWriteContext {
   onApplied?: (event: { repositoryId: string; diagramId: string; action: string }) => void;
   /** 产物层结构表（类型关系与运行时绑定）；缺省时只按依赖图核边。 */
   facts?: FactsPairChecker;
+  /** 画布上正打开的那张：draw 省略 diagram 时落到它。 */
+  openDiagramId?: string;
 }
 
 const ORIGIN_RANK: Record<DiagramEdge["origin"], number> = { inferred: 0, code: 1, static: 2 };
@@ -268,14 +270,17 @@ export function applyDiagramEdit(context: DiagramWriteContext, request: DiagramE
     const wanted = (request.diagram ?? "").trim();
     const laid = layoutIfUnplaced(settled.body);
     const laidNote = laid.applied ? "（原图没有坐标，已按分组自动排版）" : "";
-    if (!wanted) {
+    // 省略 diagram 的 draw 落到画布上正打开的那张；想另起一张要显式传 "new"。
+    const fallback = !wanted && request.diagram === undefined ? context.openDiagramId : undefined;
+    const createNew = wanted === "new" || (!wanted && !fallback);
+    if (createNew) {
       const diagram = buildDiagram(context.repositoryId, { id: diagramId(id()), name: context.store.uniqueName(normalizeDiagramName(edit.name)), source: via === "agent" ? "agent" : "me", body: laid.body });
       const saved = context.store.insert(diagram);
       context.journal.append("diagram_created", { diagram: saved.id, name: saved.name, source: saved.source, nodes: saved.body.nodes.length, edges: saved.body.edges.length, downgraded: settled.downgraded, via });
       context.onApplied?.({ repositoryId: context.repositoryId, diagramId: saved.id, action: "draw" });
       return { ok: true, text: `画好了「${saved.name}」：${saved.body.nodes.length} 个节点、${saved.body.edges.length} 条边，已存进图库并留了第一版${laidNote}。${downgradeNote(settled.downgraded)}`, diagram: saved };
     }
-    const target = resolveTarget(context, wanted);
+    const target = resolveTarget(context, wanted || fallback || "");
     if ("error" in target) return refuse(target.error);
     const saved = context.store.applyStructure(target.diagram, laid.body, via === "agent" ? "agent 重画" : "重画");
     context.journal.append("diagram_edited", {
@@ -462,7 +467,7 @@ export const DIAGRAM_TOOL_HELP = [
   "- 字段：node={id,kind:module|note,label,x,y,sub?,group?,ref?,text?}、edge={id,from,to,origin:static|code,label?,evidence?}、group={id,label,x,y,w,h}。",
   "- kind=module 的节点必须带 ref：file:<仓库内路径>、dir:<仓库内目录>、symbol:<仓库内路径>#<符号名>、group:<id>；分组还要给 files 清单。引擎按索引与依赖图核对，指不到会拒绝。",
   "- origin 只填 static 或 code；引擎逐条核验，核不到会降为 inferred 并写明原因。",
-  "- diagram 省略时使用本仓库唯一的一张图；图元 id 取上下文中的画布现场。",
+  "- diagram 省略时改画布上正打开的那张（没有打开的图才新建）；要另起一张传 \"new\"；图元 id 取上下文中的画布现场。",
   "- 位置由用户决定：除非用户明确要求，不移动已有节点。"
 ].join("\n");
 
@@ -488,8 +493,8 @@ export function parseDiagramEditArguments(raw: string): { request?: DiagramEditR
     if (key === "diagram") continue;
     if (source === top ? !fields.includes(key) : key !== "edit") ignored.push(key);
   }
-  for (const key of Object.keys(source)) if (!fields.includes(key)) ignored.push(key);
-  const requested = optionalText(top.diagram, 120);
+  for (const key of Object.keys(source)) if (!fields.includes(key) && key !== "diagram") ignored.push(key);
+  const requested = optionalText(top.diagram ?? (source === top ? undefined : source.diagram), 120);
   const target = textOf(source.target, 60);
   const missing = (hint: string): { ignored: string[]; error: string } => ({ ignored, error: `${action} 要给出 ${hint}` });
 

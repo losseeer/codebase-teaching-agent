@@ -25,7 +25,7 @@ description: 画架构图、流程图与时序图：定目标与范围，用静�
 
 ## 落盘规范
 
-- `set_diagram` 的 `draw` 一次提交完整 `body`；重画已有图必须带 `diagram`（id 或名字），否则新建同名副本。
+- `set_diagram` 的 `draw` 一次提交完整 `body`。省略 `diagram` 时改的是画布上正打开的那张（用户说「迭代一版」「改一下」都属这种情况）；要另起一张才传 `diagram: "new"`，其他情况给 id 或名字。
 - 动作、字段与 `ref` 以 `action=help` 返回为准；第一次改图先取一次。
 - 局部修正用 `add_node` / `remove_edge` / `move`，无需整张重画。
 - `origin` 只填 `static` 或 `code`：产物可核实则填 `static`，读过源码且能指明交接处填 `code`；引擎核实不到时自动降为 `inferred`。
