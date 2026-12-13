@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appendMessages, countMessagesRaw, createThread, deleteMessage, getThread, listThreads, readMessages, readThreadState, renameThread, saveThreadState, softDeleteThread } from "./chat-store.js";
+import { appendMessages, countMessagesRaw, createThread, deleteMessage, getThread, listThreads, readMessages, readThreadState, rebindThread, renameThread, saveThreadState, softDeleteThread } from "./chat-store.js";
 import { isChatScope } from "@codebase-tutor/contract";
 
 /** 会话持久化出入口的口径用例：软删后读侧看不见，消息行仍在库里。 */
@@ -124,6 +124,16 @@ describe("会话持久化", () => {
     expect(isChatScope("companion")).toBe(false);
     expect(isChatScope(undefined)).toBe(false);
   });
+  it("改绑教学域：会话与历史都留着，只换 scopeRef", () => {
+    const thread = createThread({ repositoryPath: repository, repositoryId: "repo_1", scope: "teach", scopeRef: "file:a.ts", title: "A" });
+    appendMessages(repository, thread.id, [{ role: "user", content: "a 怎么工作" }]);
+    const rebound = rebindThread(repository, thread.id, "file:b.ts");
+    expect(rebound?.id).toBe(thread.id);
+    expect(rebound?.scopeRef).toBe("file:b.ts");
+    expect(readMessages(repository, thread.id).map((message) => message.content)).toEqual(["a 怎么工作"]);
+    expect(rebindThread(repository, thread.id, "  "), "空 scopeRef 不接受").toBeUndefined();
+  });
+
 });
 
 describe("删除单条消息", () => {
@@ -150,3 +160,4 @@ describe("删除单条消息", () => {
     rmSync(repository, { recursive: true, force: true });
   });
 });
+

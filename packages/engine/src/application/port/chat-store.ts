@@ -36,6 +36,8 @@ export interface ChatStore {
   readMessages(threadId: string, limit?: number): ChatThreadMessage[];
   /** 改名：空标题或线程不存在/已删返回 `undefined`。 */
   renameThread(threadId: string, title: string): ChatThread | undefined;
+  /** 改绑教学域：同一会话换一个文件或目录，历史保留。 */
+  rebindThread(threadId: string, scopeRef: string): ChatThread | undefined;
   /** 软删一条消息；删用户消息时，紧邻的助手回复一并删。消息不在返回 `undefined`。 */
   deleteMessage(threadId: string, messageId: string): { deleted: string[]; question?: string } | undefined;
   deletedUserQuestions(): { sessionId: string; content: string }[];

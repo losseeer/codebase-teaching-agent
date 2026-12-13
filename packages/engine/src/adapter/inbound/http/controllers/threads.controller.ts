@@ -1,5 +1,5 @@
 import { REPOSITORY_NOT_MOUNTED } from "../../../../infrastructure/composition-root.js";
-import { createThreadUseCase, deleteMessageUseCase, deleteThreadUseCase, listScopeThreads, readThreadMessages, renameThreadUseCase, type ThreadsFailure } from "../../../../application/use-case/threads.js";
+import { createThreadUseCase, deleteMessageUseCase, deleteThreadUseCase, listScopeThreads, readThreadMessages, rebindThreadUseCase, renameThreadUseCase, type ThreadsFailure } from "../../../../application/use-case/threads.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 
 /**
@@ -40,8 +40,12 @@ export function registerThreadRoutes(app: FastifyInstance): void {
     return result.ok ? result.value : rejected(reply, result.failure);
   });
 
-  app.patch<{ Params: { threadId: string }; Body: { title?: unknown } }>("/api/threads/:threadId", async (request, reply) => {
-    const result = renameThreadUseCase(request.params.threadId, text(request.body?.title));
+  app.patch<{ Params: { threadId: string }; Body: { title?: unknown; scopeRef?: unknown } }>("/api/threads/:threadId", async (request, reply) => {
+    // 一个会话换文件时改绑（scopeRef），改名走 title；两者同一入口
+    const rebind = request.body?.scopeRef;
+    const result = rebind === undefined
+      ? renameThreadUseCase(request.params.threadId, text(request.body?.title))
+      : rebindThreadUseCase(request.params.threadId, text(rebind));
     return result.ok ? result.value : rejected(reply, result.failure);
   });
 

@@ -62,6 +62,15 @@ export function renameThreadUseCase(threadId: string, title: string | undefined)
   return thread ? { ok: true, value: { thread } } : fail("thread-missing");
 }
 
+/** 把一条代码问答会话改绑到另一个文件或目录，历史保留。 */
+export function rebindThreadUseCase(threadId: string, scopeRef: string | undefined): ThreadsResult<{ thread: ChatThread }> {
+  const located = locateThread(threadId);
+  if (!located) return fail("thread-missing");
+  if (!scopeRef?.trim()) return fail("scope-invalid");
+  const thread = importer.chatStore(located.repositoryPath).rebindThread(located.thread.id, scopeRef);
+  return thread ? { ok: true, value: { thread } } : fail("thread-missing");
+}
+
 /** 软删一条消息；删用户消息时，紧邻的助手回复一并删，并记 `message_deleted`。 */
 export function deleteMessageUseCase(threadId: string, messageId: string, text?: string, user = true): ThreadsResult<{ deleted: string[] }> {
   const located = locateThread(threadId);

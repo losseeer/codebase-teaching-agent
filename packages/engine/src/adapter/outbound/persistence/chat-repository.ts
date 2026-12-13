@@ -63,6 +63,12 @@ export class ChatRepository {
     return result.changes;
   }
 
+  /** 改绑教学域：同一会话换一个文件或目录继续聊。 */
+  rebindSession(sessionId: string, scopeRef: string, at: string): number {
+    const result = this.db.prepare("UPDATE chat_session SET scope_ref = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL").run(scopeRef, at, sessionId);
+    return result.changes;
+  }
+
   /** 软删：只写 `deleted_at`；已删的再删返回 0 行。 */
   softDelete(sessionId: string, at: string): number {
     const result = this.db.prepare("UPDATE chat_session SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL").run(at, sessionId);

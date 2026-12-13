@@ -154,6 +154,17 @@ export function renameThread(repositoryPath: string, threadId: string, title: st
   return row && !row.deleted_at ? threadOf(row) : undefined;
 }
 
+/** 把会话改绑到另一个教学域（文件或目录）。 */
+export function rebindThread(repositoryPath: string, threadId: string, scopeRef: string): ChatThread | undefined {
+  const trimmed = scopeRef.trim();
+  if (!trimmed) return undefined;
+  const row = withDatabase(repositoryPath, (database) => {
+    const changed = database.chats.rebindSession(threadId, trimmed, new Date().toISOString());
+    return changed ? database.chats.session(threadId) : undefined;
+  });
+  return row && !row.deleted_at ? threadOf(row) : undefined;
+}
+
 /** 软删；重复删除返回 `false`。 */
 export function softDeleteThread(repositoryPath: string, threadId: string): boolean {
   return withDatabase(repositoryPath, (database) => database.chats.softDelete(threadId, new Date().toISOString())) > 0;
@@ -179,6 +190,7 @@ export function chatStoreFor(repositoryPath: string) {
     saveThreadState: (threadId: string, state: TeachingThreadState) => saveThreadState(repositoryPath, threadId, state),
     readMessages: (threadId: string, limit?: number) => readMessages(repositoryPath, threadId, limit),
     renameThread: (threadId: string, title: string) => renameThread(repositoryPath, threadId, title),
+    rebindThread: (threadId: string, scopeRef: string) => rebindThread(repositoryPath, threadId, scopeRef),
     deleteMessage: (threadId: string, messageId: string) => deleteMessage(repositoryPath, threadId, messageId),
     deletedUserQuestions: () => deletedUserQuestions(repositoryPath),
     softDeleteThread: (threadId: string) => softDeleteThread(repositoryPath, threadId)

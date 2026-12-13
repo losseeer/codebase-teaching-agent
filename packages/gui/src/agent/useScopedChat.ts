@@ -35,7 +35,24 @@ const [liveAsk, setLiveAsk] = useState<Record<Scope, string | null>>({ map: null
 
 /** 教学域：`file:<path>` 或 `dir:<path>`。 */
 const [scopeRef, setScopeRefState] = useState<string | null>(null);
-const setScopeRef = (ref: string | null): void => setScopeRefState(ref);
+/** 正在改绑的作用域：改绑途中不让清单回调把左栏改回去。 */
+const rebinding = useRef<string | null>(null);
+/** 换教学域 = 把当前会话改绑过去；会话本身不换，历史留着。 */
+const setScopeRef = (ref: string | null): void => {
+  setScopeRefState(ref);
+  const threadId = currentThreadRef.current.teaching;
+  if (!ref || !threadId) return;
+  rebinding.current = ref;
+  setSession((current) => (current ? { ...current, scopeRef: ref } : current));
+  api.rebindThread(threadId, ref)
+    .then(({ thread }) => {
+      setThreads((prev) => ({ ...prev, teaching: prev.teaching.map((item) => (item.id === thread.id ? { ...item, scopeRef: thread.scopeRef } : item)) }));
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (rebinding.current === ref) rebinding.current = null;
+    });
+};
 const scopeLabel = scopeRef
   ? (scopeRef.startsWith("dir:") ? (scopeRef.slice(4) === "." ? "仓库根目录" : scopeRef.slice(4)) : scopeRef.slice(5).split("/").pop() ?? scopeRef)
   : "";
@@ -517,7 +534,9 @@ useEffect(() => {
       return;
     }
     if (currentThread) {
-      if (currentThread.scopeRef !== scopeRef) setCurrentThread("teaching", null);
+      // 左栏刚换过文件时这里正在改绑，别把会话清掉或把左栏改回去
+      if (rebinding.current === scopeRef) return;
+      if (session && session.scopeRef && session.scopeRef !== scopeRef) setScopeRefState(session.scopeRef);
       return;
     }
     const target = list.find((item) => item.scopeRef === scopeRef) ?? (unsentThread.teaching?.scopeRef === scopeRef ? unsentThread.teaching : undefined);
