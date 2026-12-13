@@ -161,6 +161,10 @@ export interface LlmSettings {
   cacheHitUsdPerMillion?: string;
   /** 单次请求超时（毫秒），空串 = 用 .env。 */
   timeoutMs?: string;
+  /** 该模型的上下文窗口（token），空串 = 按环境变量与缺省。 */
+  contextWindow?: string;
+  /** 该模型的单次输出上限（token），空串 = 不设上限。 */
+  maxOutputTokens?: string;
   activeTimeoutMs?: number;
   timeoutRange?: { minMs: number; maxMs: number };
   /** 当前生效的三档单价（人民币 / 百万 token）。 */
@@ -184,6 +188,8 @@ export interface LlmProfileView {
   inputUsdPerMillion: string;
   outputUsdPerMillion: string;
   cacheHitUsdPerMillion: string;
+  contextWindow: string;
+  maxOutputTokens: string;
 }
 
 export interface LlmProfilesView {
@@ -237,6 +243,8 @@ export type LlmSettingsPatch = Partial<{
   outputUsdPerMillion: string;
   cacheHitUsdPerMillion: string;
   timeoutMs: string;
+  contextWindow: string;
+  maxOutputTokens: string;
 }>;
 
 /** 带状态码的 HTTP 失败；仓库类 404 带 reason，出题被拒带 code。 */
@@ -297,7 +305,7 @@ export const api = {
   putMcpConfig: (text: string) => request<McpConfigView>("/api/mcp/config", { method: "PUT", body: JSON.stringify({ text }) }),
   getLlmProfiles: () => request<LlmProfilesView>("/api/llm/profiles"),
   captureLlmProfile: (name: string) => request<LlmProfilesView>("/api/llm/profiles/capture", { method: "POST", body: JSON.stringify({ name }) }),
-  saveLlmProfile: (payload: { id?: string; name?: string }) => request<LlmProfilesView>("/api/llm/profiles", { method: "POST", body: JSON.stringify(payload) }),
+  saveLlmProfile: (payload: { id?: string; name?: string; contextWindow?: string; maxOutputTokens?: string }) => request<LlmProfilesView>("/api/llm/profiles", { method: "POST", body: JSON.stringify(payload) }),
   deleteLlmProfile: (id: string) => request<LlmProfilesView>(`/api/llm/profiles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   activateLlmProfile: (id: string) => request<LlmProfilesView>(`/api/llm/profiles/${encodeURIComponent(id)}/activate`, { method: "POST" }),
   testLlmProfile: (payload: { id?: string; provider?: string; model?: string; baseUrl?: string; apiKey?: string }) => request<{ ok: boolean }>("/api/llm/profiles/test", { method: "POST", body: JSON.stringify(payload) }),

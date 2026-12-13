@@ -1,4 +1,5 @@
-/** 模型侧容量入口：唯一手填数是上下文窗口 token，各处预算按份额派生。 */
+/** 模型侧容量入口：容量优先取当前 profile 手填的窗口，其次环境变量与缺省；各处预算按份额派生。 */
+import { activeProfile } from "./profiles.js";
 
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 1_000_000;
 
@@ -29,7 +30,15 @@ export const CONTEXT_SHARE = {
   excerptBlock: 0.004
 } as const;
 
+/** profile 里手填的窗口；没填或太小按未填处理（配置文件很小，直接读，不做缓存）。 */
+function windowFromProfile(): number | undefined {
+  const raw = Number(activeProfile()?.contextWindow ?? "");
+  return Number.isFinite(raw) && raw >= 8_000 ? Math.floor(raw) : undefined;
+}
+
 export function contextWindowTokens(): number {
+  const own = windowFromProfile();
+  if (own !== undefined) return own;
   const raw = Number(process.env.TUTOR_CONTEXT_WINDOW_TOKENS ?? DEFAULT_CONTEXT_WINDOW_TOKENS);
   return Number.isFinite(raw) && raw >= 8_000 ? Math.floor(raw) : DEFAULT_CONTEXT_WINDOW_TOKENS;
 }

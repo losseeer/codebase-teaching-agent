@@ -4,6 +4,9 @@ import { LoggingLlmProvider } from "./call-log.js";
 import { createLlmProvider, resolveLlmConfig, ThinkingOverrideLlmProvider, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS, type LlmConfigOverrides, type ResolvedLlmConfig } from "./provider.js";
 import type { LlmProvider, ThinkingEffort } from "../../../application/port/llm-provider.js";
 import { tutorDataDir } from "@codebase-tutor/platform";
+import { maskSecret, normalizeRate } from "./format.js";
+
+export { maskSecret, normalizeRate };
 
 /** GUI 可改的 LLM 运行时设置，落盘 `~/.codebase-tutor/llm-settings.json`；空串 = 该项回落 `.env`。 */
 export interface LlmRuntimeSettings {
@@ -37,15 +40,6 @@ const DEFAULT_SETTINGS: LlmRuntimeSettings = {
 };
 
 /** 单价输入校验：空串或有限非负数才收，其余返回 `undefined`。 */
-export function normalizeRate(value: unknown): string | undefined {
-  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? String(value) : undefined;
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? trimmed : undefined;
-}
-
 /** 超时输入校验：空串或 `[TIMEOUT_MIN_MS, TIMEOUT_MAX_MS]` 内的整数毫秒才收。 */
 export function normalizeTimeoutMs(value: unknown): string | undefined {
   const raw = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : undefined;
@@ -74,12 +68,6 @@ export function publicLlmSettings(): Omit<LlmRuntimeSettings, "apiKey"> & { apiK
 }
 
 /** 密钥掩码：头尾各留一段，中间定长星号；空串 = 无密钥。 */
-export function maskSecret(secret: string): string {
-  if (!secret) return "";
-  if (secret.length <= 8) return "*".repeat(secret.length);
-  return `${secret.slice(0, 3)}${"*".repeat(8)}${secret.slice(-4)}`;
-}
-
 /** 部分更新：未提供的字段保持不变，空串 = 清除该项并回落 `.env`。 */
 export function setLlmRuntimeSettings(partial: Partial<Omit<LlmRuntimeSettings, "thinking">> & { thinking?: LlmRuntimeSettings["thinking"] }): LlmRuntimeSettings {
   for (const key of TEXT_KEYS) {

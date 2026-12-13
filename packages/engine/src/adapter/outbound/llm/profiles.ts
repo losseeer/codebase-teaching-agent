@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 import { traceEngine, tutorDataDir } from "@codebase-tutor/platform";
 
-import { maskSecret, normalizeRate } from "./runtime.js";
+import { maskSecret, normalizeRate, normalizeTokens } from "./format.js";
 
 export interface LlmProfile {
   id: string;
@@ -18,6 +18,10 @@ export interface LlmProfile {
   inputUsdPerMillion: string;
   outputUsdPerMillion: string;
   cacheHitUsdPerMillion: string;
+  /** 该模型的上下文窗口（token）；空串 = 未填，回落环境变量与缺省。 */
+  contextWindow: string;
+  /** 该模型的单次输出上限（token）；空串 = 不设上限。 */
+  maxOutputTokens: string;
 }
 
 export interface ProfileFile {
@@ -27,6 +31,7 @@ export interface ProfileFile {
 
 const TEXT_FIELDS = ["name", "provider", "model", "baseUrl", "apiKey"] as const;
 const RATE_FIELDS = ["inputUsdPerMillion", "outputUsdPerMillion", "cacheHitUsdPerMillion"] as const;
+const CAPACITY_FIELDS = ["contextWindow", "maxOutputTokens"] as const;
 
 export function profilesPath(): string {
   // 与 learner.db / llm-settings 一致：vitest 下落到临时目录，否则单测会覆盖用户真实配置
@@ -36,7 +41,8 @@ export function profilesPath(): string {
 function blank(name = "新配置"): Omit<LlmProfile, "id"> {
   return {
     name, provider: "", model: "", baseUrl: "", apiKey: "",
-    inputUsdPerMillion: "", outputUsdPerMillion: "", cacheHitUsdPerMillion: ""
+    inputUsdPerMillion: "", outputUsdPerMillion: "", cacheHitUsdPerMillion: "",
+    contextWindow: "", maxOutputTokens: ""
   };
 }
 
@@ -52,6 +58,10 @@ function normalizeProfile(raw: unknown): LlmProfile | undefined {
   for (const key of RATE_FIELDS) {
     const rate = normalizeRate(record[key]);
     if (rate !== undefined) profile[key] = rate;
+  }
+  for (const key of CAPACITY_FIELDS) {
+    const tokens = normalizeTokens(record[key]);
+    if (tokens !== undefined) profile[key] = tokens;
   }
   return profile;
 }
@@ -115,6 +125,12 @@ export function upsertProfile(input: Partial<LlmProfile> & { id?: string }): Llm
     if (input[key] !== undefined) {
       const rate = normalizeRate(input[key]);
       if (rate !== undefined) next[key] = rate;
+    }
+  }
+  for (const key of CAPACITY_FIELDS) {
+    if (input[key] !== undefined) {
+      const tokens = normalizeTokens(input[key]);
+      if (tokens !== undefined) next[key] = tokens;
     }
   }
   const profiles = existing

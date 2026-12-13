@@ -1,7 +1,23 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CHARS_PER_TOKEN, CONTEXT_SHARE, DEFAULT_CONTEXT_WINDOW_TOKENS, contextShare, contextShareLines, contextWindowTokens } from "./context-window.js";
+import { setActiveProfile, upsertProfile } from "./profiles.js";
 
 const ENV_KEY = "TUTOR_CONTEXT_WINDOW_TOKENS";
+/** profile 也要隔离：否则会去读用户真实配置，用例结果随本机状态变化。 */
+const savedProfiles = process.env.TUTOR_LLM_PROFILES_FILE;
+let dir = "";
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "ctx-window-"));
+  process.env.TUTOR_LLM_PROFILES_FILE = join(dir, "llm-profiles.json");
+});
+afterAll(() => {
+  if (savedProfiles === undefined) delete process.env.TUTOR_LLM_PROFILES_FILE;
+  else process.env.TUTOR_LLM_PROFILES_FILE = savedProfiles;
+  rmSync(dir, { recursive: true, force: true });
+});
 const previous = process.env[ENV_KEY];
 afterEach(() => {
   if (previous === undefined) delete process.env[ENV_KEY];
@@ -58,5 +74,14 @@ describe("上下文窗口（体积上限的唯一真源）", () => {
     for (const [name, share] of Object.entries(CONTEXT_SHARE)) {
       expect(contextShare(share), name).toBeLessThanOrEqual(windowChars);
     }
+  });
+
+  it("profile 填了窗口就以它为准，清空后回落环境变量与默认", () => {
+    delete process.env[ENV_KEY];
+    const profile = upsertProfile({ name: "窗口", contextWindow: "262144" })!;
+    setActiveProfile(profile.id);
+    expect(contextWindowTokens()).toBe(262144);
+    upsertProfile({ id: profile.id, contextWindow: "" });
+    expect(contextWindowTokens()).toBe(DEFAULT_CONTEXT_WINDOW_TOKENS);
   });
 });

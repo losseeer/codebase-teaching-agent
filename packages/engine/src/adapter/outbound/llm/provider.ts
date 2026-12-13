@@ -4,6 +4,7 @@ import type { LlmUsage, LlmToolCall, LlmMessage, LlmCompletionInput, ThinkingEff
 import { DEFAULT_MAX_TOKENS, LlmAbortedError, isLlmAborted } from "../../../application/port/llm-provider.js";
 import { maskSecrets } from "@codebase-tutor/domain";
 import { applyThinking } from "./thinking.js";
+import { activeProfile } from "./profiles.js";
 
 /** 出网前对 system、user、messages 过一遍密钥筛。 */
 export function screenOutbound(input: LlmCompletionInput): LlmCompletionInput {
@@ -132,9 +133,13 @@ export class OpenAICompatibleProvider implements LlmProvider {
   private readonly fetchImpl: typeof fetch;
   /** 推理 token 余量，加到 max_tokens 上。 */
   private readonly reasoningHeadroom: number;
+  /** 该模型单次输出上限；0 = 未填，不设上限。 */
+  private readonly outputLimit: number;
 
   constructor(private readonly options: FetchProviderOptions) {
     this.modelVersion = `openai:${options.model}`;
+    const limit = Number(activeProfile()?.maxOutputTokens ?? "");
+    this.outputLimit = Number.isInteger(limit) && limit > 0 ? limit : 0;
     this.fetchImpl = options.fetchImpl ?? fetch;
     const raw = process.env.TUTOR_LLM_REASONING_HEADROOM?.trim();
     // 空串按默认 6000，显式填 0 才是关闭
@@ -142,13 +147,18 @@ export class OpenAICompatibleProvider implements LlmProvider {
     this.reasoningHeadroom = Number.isFinite(headroom) && headroom > 0 ? Math.floor(headroom) : 0;
   }
 
+  /** 输出预算不超过该模型的单次上限：超了端点会拒或静默截断。 */
+  private budget(raw: number): number {
+    return this.outputLimit ? Math.min(raw, this.outputLimit) : raw;
+  }
+
   async complete(input: LlmCompletionInput): Promise<LlmCompletion> {
     input = screenOutbound(input);
-    const base = input.maxTokens ?? DEFAULT_MAX_TOKENS;
-    const first = await this.attemptOnce(input, base + this.reasoningHeadroom);
+    const base = this.budget(input.maxTokens ?? DEFAULT_MAX_TOKENS);
+    const first = await this.attemptOnce(input, this.budget(base + this.reasoningHeadroom));
     if (!first.truncated) return first.completion;
     if (!this.reasoningHeadroom) throw OpenAICompatibleProvider.truncatedError(base, 0, false);
-    const second = await this.attemptOnce(input, base + this.reasoningHeadroom * 2);
+    const second = await this.attemptOnce(input, this.budget(base + this.reasoningHeadroom * 2));
     if (second.truncated) throw OpenAICompatibleProvider.truncatedError(base + this.reasoningHeadroom * 2, this.reasoningHeadroom, true);
     return { ...second.completion, headroomEscalated: true };
   }

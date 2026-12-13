@@ -48,4 +48,15 @@ describe("LLM 配置文件", () => {
     expect(next.profiles.some((item) => item.id === activeId)).toBe(false);
     expect(next.activeId).toBe("");
   });
+
+  it("容量字段只收正整数：空串表示未填，非法值丢弃", () => {
+    const profile = upsertProfile({ name: "容量", contextWindow: "262144", maxOutputTokens: "8192" })!;
+    expect(profile.contextWindow).toBe("262144");
+    expect(profile.maxOutputTokens).toBe("8192");
+    const bad = upsertProfile({ id: profile.id, contextWindow: "abc", maxOutputTokens: "0" })!;
+    expect(bad.contextWindow, "非法值不能覆盖原值").toBe("262144");
+    expect(bad.maxOutputTokens).toBe("8192");
+    const cleared = upsertProfile({ id: profile.id, contextWindow: "" })!;
+    expect(cleared.contextWindow, "空串是显式清空").toBe("");
+  });
 });

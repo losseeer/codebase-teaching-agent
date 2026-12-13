@@ -44,6 +44,8 @@ export function saveProfileUseCase(input: {
   inputUsdPerMillion?: string;
   outputUsdPerMillion?: string;
   cacheHitUsdPerMillion?: string;
+  contextWindow?: string;
+  maxOutputTokens?: string;
 }): ProfileResult<ProfileView> {
   const name = input.name?.trim();
   if (input.name !== undefined && !name) return invalid("配置名不能为空。");
@@ -52,9 +54,10 @@ export function saveProfileUseCase(input: {
   return { ok: true, value: llmProfileStore.publicProfileView() };
 }
 
-/** 把当前运行时设置存成一套新配置。 */
+/** 把当前运行时设置存成一套新配置；容量沿用当前激活项，没有就留空。 */
 export function captureCurrentProfileUseCase(name: string): ProfileResult<ProfileView> {
   const current = llmRuntime.getLlmRuntimeSettings();
+  const active = llmProfileStore.activeProfile();
   const label = name.trim() || "当前配置";
   if (nameTaken(label)) return invalid("同名配置已存在。");
   if (!llmProfileStore.upsertProfile({
@@ -65,7 +68,9 @@ export function captureCurrentProfileUseCase(name: string): ProfileResult<Profil
     apiKey: current.apiKey,
     inputUsdPerMillion: current.inputUsdPerMillion,
     outputUsdPerMillion: current.outputUsdPerMillion,
-    cacheHitUsdPerMillion: current.cacheHitUsdPerMillion
+    cacheHitUsdPerMillion: current.cacheHitUsdPerMillion,
+    contextWindow: active?.contextWindow ?? "",
+    maxOutputTokens: active?.maxOutputTokens ?? ""
   })) return writeFailed();
   return { ok: true, value: llmProfileStore.publicProfileView() };
 }
@@ -125,7 +130,9 @@ export async function testProfileUseCase(input: {
     apiKey: (input.apiKey ?? stored?.apiKey ?? "").trim(),
     inputUsdPerMillion: "",
     outputUsdPerMillion: "",
-    cacheHitUsdPerMillion: ""
+    cacheHitUsdPerMillion: "",
+    contextWindow: stored?.contextWindow ?? "",
+    maxOutputTokens: stored?.maxOutputTokens ?? ""
   };
   const failure = await preflight(profile);
   return failure ? { ok: false, message: failure } : { ok: true };

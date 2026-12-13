@@ -104,6 +104,20 @@ export function LlmSettingsControl({ variant = "pill" }: { variant?: "pill" | "b
     }
   };
 
+  /** 容量属于这套配置（按模型不同），直接写 profile；不写运行时设置。 */
+  const activeProfile = profiles?.profiles.find((item) => item.id === profiles.activeId);
+  const updateCapacity = (patch: { contextWindow?: string; maxOutputTokens?: string }): void => {
+    if (!profiles?.activeId) return;
+    const previous = profiles;
+    setProfiles({ ...profiles, profiles: profiles.profiles.map((item) => (item.id === profiles.activeId ? { ...item, ...patch } : item)) });
+    api.saveLlmProfile({ id: profiles.activeId, ...patch })
+      .then((next) => setProfiles(next))
+      .catch((error: unknown) => {
+        setProfiles(previous);
+        toastFailure("保存容量失败", error);
+      });
+  };
+
   const updateLlm = (partial: LlmSettingsPatch): void => {
     if (!llm) return;
     const previous = llm;
@@ -297,6 +311,25 @@ export function LlmSettingsControl({ variant = "pill" }: { variant?: "pill" | "b
                   disabled={!llm}
                   note="单位毫秒"
                   onCommit={(timeoutMs) => updateLlm({ timeoutMs })}
+                />
+                <div className="section-title">模型容量（token）</div>
+                <TextSetting
+                  label="上下文窗口"
+                  numeric
+                  value={activeProfile?.contextWindow ?? ""}
+                  placeholder="留空按窗口配置"
+                  disabled={!activeProfile}
+                  note="读文件、查产物、折叠时机都按它算"
+                  onCommit={(contextWindow) => updateCapacity({ contextWindow })}
+                />
+                <TextSetting
+                  label="单次输出"
+                  numeric
+                  value={activeProfile?.maxOutputTokens ?? ""}
+                  placeholder="留空不设上限"
+                  disabled={!activeProfile}
+                  note="超过它的 max_tokens 压到这个值"
+                  onCommit={(maxOutputTokens) => updateCapacity({ maxOutputTokens })}
                 />
                 <div className="section-title">单价（每百万 token）</div>
                 <TextSetting
