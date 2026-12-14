@@ -30,7 +30,9 @@ yarn-debug.log*
 codebase-teaching-agent.html
 开发计划.md 
 调研报告.md
-docs/
+# docs 只提交 wiki；其余（TODO、实验记录、方案草稿）留在本地
+docs/*
+!docs/wiki/
 *.local.md
 CONTRIBUTING.md
 
