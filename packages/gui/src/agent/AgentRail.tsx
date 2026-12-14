@@ -100,6 +100,25 @@ export function AgentRail({ chat: t }: { chat: ScopedChatApi }): ReactElement {
             <Icon name="book" size={12} />
             <span className="pill-name">教学·{t.settings.pedagogy === "explanatory" ? "讲解" : "引导"}</span>
           </button> : null}
+          {scope === "practice" ? (
+            <label
+              className={`rail-model-pill explain-toggle${t.practiceExplainReady ? "" : " off"}`}
+              title={t.practiceExplainReady
+                ? (t.practiceExplainMode ? "讲解模式：开（可以讲答案与推导）" : "讲解模式：关（只做题面理解、整体分析与思路方向）")
+                : "提交本题并判分后，才能开启讲解模式"}
+            >
+              <input
+                type="checkbox"
+                role="switch"
+                checked={t.practiceExplainMode}
+                disabled={!t.practiceExplainReady}
+                aria-label="讲解模式"
+                onChange={(event) => t.setPracticeExplainMode(event.target.checked)}
+              />
+              <span className="pill-switch" aria-hidden><span className="knob" /></span>
+              <span className="pill-name">讲解模式</span>
+            </label>
+          ) : null}
         </div>
         {t.error ? <p className="error-message">{t.error}</p> : null}
         <form

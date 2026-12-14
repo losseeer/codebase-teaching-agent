@@ -288,7 +288,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
     }
     generationToken.current += 1;
     setAnswering(false); setSourceOpen(false);
-    setExercise(null); setResult(null); t.setPracticeExplainMode(false); setText(""); setSelectedIds([]); setAnchorIndex(0);
+    setExercise(null); setResult(null); t.setPracticeExplainReady(false); setText(""); setSelectedIds([]); setAnchorIndex(0);
     t.setPracticeUnit(""); t.setPracticeExercise(null);
   };
   /** list 是新增/删除时尚未提交的新列表。 */
@@ -311,7 +311,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
     if (type === "design") setDesignKind(next.kind === "author_function" ? "author_function" : "patch_edit");
     const hit = next.tag ? modules.find((item) => item.label === next.tag) : undefined;
     if (hit) setActiveModule(hit.id);
-    setExercise(next); setResult(null); t.setPracticeExplainMode(false); setText(""); setSelectedIds([]); setAnchorIndex(0); setError("");
+    setExercise(next); setResult(null); t.setPracticeExplainReady(false); setText(""); setSelectedIds([]); setAnchorIndex(0); setError("");
     setAnswering(false);
     t.setPracticeUnit(next.title); t.setPracticeExercise(next);
   };
@@ -341,6 +341,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
       const next = await api.submitExercise(repositoryId, exercise.id, answer);
       if (exercise.inputMode === "code") { setSubmittedFiles(codeFiles); setExplanation(""); }
       setResult(next);
+      t.setPracticeExplainReady(true);
       refreshSummary();
       t.pushMessage("practice", "agent", `判分完成：${next.passed ? "已通过" : "继续完善"}（${Math.round(next.score * 100)}%）· ${next.feedback}`);
     } catch (reason) {
@@ -674,7 +675,7 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
 
                       {result ? (
                         <div ref={graded}>
-                          <GradedPanel exercise={exercise} result={result} explanation={explanation} explaining={explaining} onExplain={() => void explain()} onRedo={() => { setResult(null); t.setPracticeExplainMode(false); setExplanation(""); setSubmittedFiles([]); }} />
+                          <GradedPanel exercise={exercise} result={result} explanation={explanation} explaining={explaining} onExplain={() => void explain()} onRedo={() => { setResult(null); t.setPracticeExplainReady(false); setExplanation(""); setSubmittedFiles([]); }} />
                         </div>
                       ) : null}
                     </>
@@ -697,21 +698,6 @@ export function PracticePage({ workspace, chat: t, visible }: { workspace: Works
                       disabled={loading}
                       title={isSyntheticUnit(exercise.targetUnitId) ? "换一题不影响旧题记录" : "按这段代码再出一题"}
                     ><Icon name="rotate" size={14} />换一题</button>
-                    <label
-                      className={`explain-switch${result ? "" : " disabled"}`}
-                      title={result ? "讲解模式：开（可以讲答案与推导）。对话里的提问随之放开边界。" : "提交本题并判分后，才能开启讲解模式"}
-                    >
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={Boolean(result) && t.practiceExplainMode}
-                        disabled={!result}
-                        aria-label="讲解模式"
-                        onChange={(event) => t.setPracticeExplainMode(event.target.checked)}
-                      />
-                      <span className="track" aria-hidden><span className="knob" /></span>
-                      <span className="explain-switch-label">讲解模式</span>
-                    </label>
                   </div>
                 </div>
               </div>

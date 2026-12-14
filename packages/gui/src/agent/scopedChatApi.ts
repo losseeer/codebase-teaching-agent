@@ -67,7 +67,10 @@ export interface ScopedChatApi {
   setPedagogy: (pedagogy: TutorSettings["pedagogy"]) => void;
   /** 练习对话的讲解模式：本题提交后才可开启，默认关闭。 */
   practiceExplainMode: boolean;
+  /** 本题本轮是否已判分：练习页提交成功后置真，换题/重做置假。讲解开关据此可开。 */
+  practiceExplainReady: boolean;
   setPracticeExplainMode: (on: boolean) => void;
+  setPracticeExplainReady: (ready: boolean) => void;
   content: string;
   setContent: (next: string) => void;
   sending: boolean;

@@ -848,13 +848,14 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .field .lbl-note { font-size: var(--fs-11); color: var(--ink-3); font-weight: 400; white-space: nowrap; }
 .llm-settings .text-input { height: 34px; }
 
-/* 练习讲解模式：两态开关；未提交时置灰，提交并判分后才可开启 */
-.explain-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--fs-12); color: var(--ink-2); margin-left: auto; }
-.explain-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
-.explain-switch .track { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--border); transition: background 160ms ease; }
-.explain-switch .knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 18%); transition: transform 160ms ease; }
-.explain-switch input:checked + .track { background: var(--accent); }
-.explain-switch input:checked + .track .knob { transform: translateX(14px); }
-.explain-switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
-.explain-switch.disabled { color: var(--ink-3); cursor: not-allowed; }
-.explain-switch.disabled .track { opacity: 0.45; }
+/* 练习讲解模式：沿用对话栏 pill 的外观，内嵌一枚两态开关；未判分时置灰 */
+.explain-toggle { padding: 2px 9px 2px 7px; }
+.explain-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+.explain-toggle .pill-switch { position: relative; width: 26px; height: 15px; border-radius: 99px; background: var(--border-strong); transition: background 160ms ease; flex: 0 0 auto; }
+.explain-toggle .knob { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 18%); transition: transform 160ms ease; }
+.explain-toggle input:checked + .pill-switch { background: var(--accent); }
+.explain-toggle input:checked + .pill-switch .knob { transform: translateX(11px); }
+.explain-toggle input:focus-visible + .pill-switch { outline: 2px solid var(--accent); outline-offset: 2px; }
+.explain-toggle.off { color: var(--ink-3); cursor: not-allowed; }
+.explain-toggle.off:hover { border-color: var(--border); color: var(--ink-3); }
+.explain-toggle.off .pill-switch { opacity: 0.5; }

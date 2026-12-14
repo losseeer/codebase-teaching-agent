@@ -70,9 +70,15 @@ useEffect(() => {
 const [mapScopePaths, setMapScopePaths] = useState<string[]>([]);
 const setMapScope = (scopePaths: string[]): void => setMapScopePaths(scopePaths);
 const [mapFile, setMapFile] = useState("");
-  /** 练习讲解模式：练习页的开关控制，默认关（只做三件事）。 */
+  /** 练习讲解模式：对话栏的开关控制，默认关（只做三件事）。 */
   const [practiceExplainMode, setPracticeExplainModeState] = useState(false);
+  /** 本题本轮交过卷没有：练习页提交成功后置真。没交过就没有讲解资格。 */
+  const [practiceExplainReady, setPracticeExplainReadyState] = useState(false);
   const setPracticeExplainMode = (on: boolean): void => setPracticeExplainModeState(on);
+  const setPracticeExplainReady = (ready: boolean): void => {
+    setPracticeExplainReadyState(ready);
+    if (!ready) setPracticeExplainModeState(false);
+  };
   const [mapBinding, setMapBinding] = useState<MapBinding | null>(null);
 const [openDiagram, setOpenDiagram] = useState<{ id: string; name: string } | null>(null);
 // 一次性投递：页面取走后清空。
@@ -668,7 +674,7 @@ useEffect(() => {
     chatThreads, currentThreadId, newThread, switchThread, renameThread, removeThread, deleteMessage, setPedagogy,
     scopeRef, scopeLabel, setScopeRef, dataVersion, reloadRepositoryData,
     mapScopePaths, setMapScope, mapFile, setMapFile, mapBinding, setMapBinding,
-    practiceExplainMode, setPracticeExplainMode,
+    practiceExplainMode, practiceExplainReady, setPracticeExplainMode, setPracticeExplainReady,
     openDiagram, setOpenDiagram, pendingDiagramOpen, requestOpenDiagram, clearDiagramOpen,
     practiceUnit, setPracticeUnit,
     settings, setSettings: setSettingsState,
