@@ -30,6 +30,7 @@ import { turnTextPayload } from "@codebase-tutor/domain";
 import { REPOSITORY_NOT_MOUNTED, lightLlm, repositoryOr404 } from "../../infrastructure/composition-root.js";
 import { traceEngine } from "@codebase-tutor/platform";
 import { profileStore } from "../../infrastructure/composition-root.js";
+import { isExerciseGraded } from "../../exercises/graded-registry.js";
 
 /**
   架构全景与练习答疑两个对话用例，以及带外的「停止生成」。
@@ -150,13 +151,15 @@ export interface CheckedPracticeChat {
   question: string;
   exerciseId: string;
   threadId?: string;
+  /** 请求里带了「讲解模式」：装题时再按「这题交过没有」确认。 */
+  explainMode?: boolean;
 }
 
 /** 题与历史都在了，可以发起调用。 */
-export type PracticeTurn = PreparedTurn & { exercise: Exercise };
+export type PracticeTurn = PreparedTurn & { exercise: Exercise; explainMode: boolean };
 
 /** 练习答疑发起前的归属核对：仓、内容、练习上下文、线程归属与线程绑的题。 */
-export function preparePracticeChat(repositoryId: string, input: { content?: string; threadId?: string; exerciseId?: string }): ChatResult<CheckedPracticeChat> {
+export function preparePracticeChat(repositoryId: string, input: { content?: string; threadId?: string; exerciseId?: string; explainMode?: boolean }): ChatResult<CheckedPracticeChat> {
   const repository = repositoryOr404(repositoryId);
   if (!repository) return fail("repository-missing");
   const question = input.content?.trim();
@@ -165,7 +168,7 @@ export function preparePracticeChat(repositoryId: string, input: { content?: str
   const thread = input.threadId ? scopedThread(repository, input.threadId, "practice") : undefined;
   if (input.threadId && !thread) return fail("thread-missing");
   if (thread?.exerciseId && thread.exerciseId !== input.exerciseId) return fail("exercise-thread-mismatch");
-  return { ok: true, value: { question, exerciseId: input.exerciseId, ...(thread ? { threadId: thread.id } : {}) } };
+  return { ok: true, value: { question, exerciseId: input.exerciseId, ...(thread ? { threadId: thread.id } : {}), ...(input.explainMode ? { explainMode: true } : {}) } };
 }
 
 /** 取题面与历史；排在发起闸门之后。 */
@@ -180,7 +183,9 @@ export function loadPracticeExercise(repositoryId: string, prepared: CheckedPrac
     repository.handle.unpin();
   }
   if (!stored) return fail("exercise-missing");
-  return { ok: true, value: { ...prepared, ...threadScopedHistory(repository.chatStore, prepared.threadId), exercise: stored.exercise } };
+  // 讲解模式只在这题刚判过分时成立：请求里的开关不作凭据。
+  const explainMode = prepared.explainMode === true && isExerciseGraded(repository.index.repositoryId, prepared.exerciseId);
+  return { ok: true, value: { ...prepared, explainMode, ...threadScopedHistory(repository.chatStore, prepared.threadId), exercise: stored.exercise } };
 }
 
 /** 练习答疑这一次：与 map-chat 同一条 SSE 协议。 */
@@ -191,7 +196,7 @@ export async function runPracticeChat(repositoryId: string, turn: PracticeTurn, 
   const skills = PRACTICE_FACE_PLAN.chat.skills ? skillsForTurn() : undefined;
   const result = await practiceChat({
     profile: profileStore.profileForPrompt(),
-    repoPath: repository.path, exercise: turn.exercise, content: turn.question, history: turn.history, provider,
+    repoPath: repository.path, exercise: turn.exercise, content: turn.question, history: turn.history, provider, explainMode: turn.explainMode,
     ...(turn.threadId ? { threadId: turn.threadId } : {}),
     trace: { repositoryId: repository.index.repositoryId, ...(turn.threadId ? { threadId: turn.threadId } : {}), prompt: turn.question },
     ...(skills ? { skills } : {}),

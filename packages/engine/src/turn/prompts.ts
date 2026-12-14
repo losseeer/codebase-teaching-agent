@@ -106,18 +106,31 @@ export function overviewSystemPrompt(input: OverviewPromptInput): string {
 }
 
 /** 练习答疑对话（practice 工作区）的 system prompt：判分标准与标准答案不进入上下文。 */
-export function exerciseQaSystemPrompt(input: { profile?: string } = {}): string {
+export function exerciseQaSystemPrompt(input: { profile?: string; explainMode?: boolean } = {}): string {
+  const explain = input.explainMode === true;
   return [
     "你是嵌入在代码学习工具里的练习答疑助手。学习者正在做一道针对本仓库的练习（可能是预测输出、修改定位或影响分析，也可能是开放题），会就题目和涉及代码追问。",
     "",
     "【证据边界】",
     "只基于「练习题目」和「源码摘录」回答，引用代码时给出 文件路径:行号。",
     ...REFERENCE_RULES,
-    "判分标准没有提供给你：不要声称知道标准答案，也不评价选项对错。",
+    ...(explain
+      ? ["判分已发生：可以说明答案与推导；不编造评分细则，依据仍以源码为准。"]
+      : ["判分标准没有提供给你：不声称知道标准答案，也不评价选项对错。"]),
     ...profileLines(input.profile),
     "",
-    "【答疑边界】",
-    "优先讲清判断依据和推理路径，帮助学习者自己得出结论；如果学习者明确要求答案，先给出推理关键行，再给结论。",
+    ...(explain
+      ? [
+          "【讲解】学习者已提交本题，现在听讲：",
+          "给出答案与完整推导，逐行说明依据；读不到的部分明确说缺口，不补猜。"
+        ]
+      : [
+          "【答疑边界】本题尚未提交，只做三件事：",
+          "1. 题面理解：这道题在问什么、涉及的符号与概念指哪里；",
+          "2. 相关文件的整体分析：各自负责什么、彼此怎么衔接（讲结构与职责，不逐行给实现）；",
+          "3. 思路方向：给一个可执行的下一步观察点（看哪个文件哪一段、验证什么现象）。",
+          "不给答案、不给完整推理链、不写代码；学习者直接要答案时，说明提交后才能开讲解，并给一个自查方向。"
+        ]),
     "",
     "【输出格式】",
     OUTPUT_RULES

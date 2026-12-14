@@ -24,6 +24,7 @@ import { skillReadAuditPayload } from "../../source/tools/types.js";
 import { mcpCallPayload } from "../runtime/turn-audit.js";
 import { broadcast } from "../../events.js";
 import type { ExerciseProgress } from "../../exercises/turn-faces.js";
+import { markExerciseGraded } from "../../exercises/graded-registry.js";
 
 /**
   练习题的用例：出题、判分、按需讲评。
@@ -210,6 +211,8 @@ export async function answerExerciseUseCase(repositoryId: string, exerciseId: st
   const provider = budgetDegraded(repository.handle) ? undefined : lightLlm();
   try {
     const value = await withExercisePorts(repository.handle, (ports, database) => exercises.answer(practiceView(repository, ports), exerciseId, answer ?? {}, provider, provider ? exerciseFaces(repository, database, "grade") : undefined));
+    // 交过这一题：练习对话的讲解模式从这一刻起才可用。
+    markExerciseGraded(repository.index.repositoryId, exerciseId);
     // 跨仓学习画像的原始证据：一行一次判分，主题 id 由题目缓存带出。
     touchRepositoryMeta(repository);
     recordExerciseContribution(value);

@@ -326,6 +326,20 @@ describe("practiceChat", () => {
     expect(result.reply).toContain("基于上下文");
   });
 
+  it("讲解模式按开关切换边界：未开启只做三件事，开启才给答案与推导", async () => {
+    const off = fakeProvider();
+    await practiceChat({ repoPath: import.meta.dirname, exercise, content: "这题选什么？", provider: off.provider });
+    expect(off.calls[0].system, "未提交时三件事").toContain("本题尚未提交，只做三件事");
+    expect(off.calls[0].system).toContain("不给答案、不给完整推理链、不写代码");
+    expect(off.calls[0].system).not.toContain("【讲解】");
+
+    const on = fakeProvider();
+    await practiceChat({ repoPath: import.meta.dirname, exercise, content: "讲讲这题", provider: on.provider, explainMode: true });
+    expect(on.calls[0].system).toContain("【讲解】学习者已提交本题");
+    expect(on.calls[0].system).toContain("给出答案与完整推导");
+    expect(on.calls[0].system).not.toContain("本题尚未提交");
+  });
+
   it("最近对话注入在题面上下文与追问之间；无历史不注入空段", async () => {
     const { provider, calls } = fakeProvider();
     await practiceChat({

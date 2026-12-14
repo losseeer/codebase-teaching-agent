@@ -388,7 +388,7 @@ export const api = {
   /** diagramId = 画布当前打开的图。 */
   mapChatStream: (repositoryId: string, payload: { content: string; scopePaths?: string[]; path?: string; threadId?: string; diagramId?: string; resumeAsk?: string }, onEvent: (event: ScopedStreamProgress) => void, turn: StreamTurn = {}) =>
     sseStream<MapDoneFrame>(`/api/repositories/${repositoryId}/map-chat/stream`, { ...payload, ...(turn.turnId ? { turnId: turn.turnId } : {}) }, onEvent, turn.signal),
-  practiceChat: (repositoryId: string, payload: { content: string; exerciseId: string; threadId?: string }, onEvent: (event: ScopedStreamProgress) => void, turn: StreamTurn = {}) =>
+  practiceChat: (repositoryId: string, payload: { content: string; exerciseId: string; threadId?: string; explainMode?: boolean }, onEvent: (event: ScopedStreamProgress) => void, turn: StreamTurn = {}) =>
     sseStream<{ reply: string; provider: string; diagram?: undefined; asked?: undefined; interrupted?: undefined }>(`/api/repositories/${repositoryId}/practice-chat`, { ...payload, ...(turn.turnId ? { turnId: turn.turnId } : {}) }, onEvent, turn.signal),
   /** 停止生成的带外通知；404 = 该轮已结束，调用方丢弃错误即可。 */
   stopTurn: (turnId: string) => request<{ stopped: boolean }>("/api/turns/stop", { method: "POST", body: JSON.stringify({ turnId }) })

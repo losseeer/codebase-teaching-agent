@@ -70,6 +70,9 @@ useEffect(() => {
 const [mapScopePaths, setMapScopePaths] = useState<string[]>([]);
 const setMapScope = (scopePaths: string[]): void => setMapScopePaths(scopePaths);
 const [mapFile, setMapFile] = useState("");
+  /** 练习讲解模式：练习页的开关控制，默认关（只做三件事）。 */
+  const [practiceExplainMode, setPracticeExplainModeState] = useState(false);
+  const setPracticeExplainMode = (on: boolean): void => setPracticeExplainModeState(on);
   const [mapBinding, setMapBinding] = useState<MapBinding | null>(null);
 const [openDiagram, setOpenDiagram] = useState<{ id: string; name: string } | null>(null);
 // 一次性投递：页面取走后清空。
@@ -635,7 +638,7 @@ useEffect(() => {
             ...(resumeAsk ? { resumeAsk } : {}),
             threadId
           }, onScopedEvent, turn)
-        : await api.practiceChat(repositoryId, { content: message, exerciseId: practiceExercise!.id, threadId }, onScopedEvent, turn);
+        : await api.practiceChat(repositoryId, { content: message, exerciseId: practiceExercise!.id, threadId, ...(practiceExplainMode ? { explainMode: true } : {}) }, onScopedEvent, turn);
       if (repositoryIdRef.current !== turnRepository) return; // 已切仓，这一轮的回复不属于当前仓库
       if (reply.interrupted) {
         // 中断轮未落库，补账基准不动
@@ -665,6 +668,7 @@ useEffect(() => {
     chatThreads, currentThreadId, newThread, switchThread, renameThread, removeThread, deleteMessage, setPedagogy,
     scopeRef, scopeLabel, setScopeRef, dataVersion, reloadRepositoryData,
     mapScopePaths, setMapScope, mapFile, setMapFile, mapBinding, setMapBinding,
+    practiceExplainMode, setPracticeExplainMode,
     openDiagram, setOpenDiagram, pendingDiagramOpen, requestOpenDiagram, clearDiagramOpen,
     practiceUnit, setPracticeUnit,
     settings, setSettings: setSettingsState,

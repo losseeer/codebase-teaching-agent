@@ -50,9 +50,9 @@ app.post<{ Params: { repositoryId: string }; Body: { content?: string; scopePath
   reply.raw.end();
 });
 
-app.post<{ Params: { repositoryId: string }; Body: { content?: string; exerciseId?: string; threadId?: unknown; turnId?: unknown } }>("/api/repositories/:repositoryId/practice-chat", async (request, reply) => {
+app.post<{ Params: { repositoryId: string }; Body: { content?: string; exerciseId?: string; threadId?: unknown; turnId?: unknown; explainMode?: unknown } }>("/api/repositories/:repositoryId/practice-chat", async (request, reply) => {
   const threadId = sanitizeThreadId(request.body?.threadId);
-  const checked = preparePracticeChat(request.params.repositoryId, { ...(request.body?.content === undefined ? {} : { content: request.body.content }), ...(threadId ? { threadId } : {}), ...(request.body?.exerciseId ? { exerciseId: request.body.exerciseId } : {}) });
+  const checked = preparePracticeChat(request.params.repositoryId, { ...(request.body?.content === undefined ? {} : { content: request.body.content }), ...(threadId ? { threadId } : {}), ...(request.body?.exerciseId ? { exerciseId: request.body.exerciseId } : {}), ...(request.body?.explainMode === true ? { explainMode: true } : {}) });
   if (!checked.ok) return reject(reply, checked.failure);
   markThread(checked.value.threadId);
   const repository = repositoryOr404(request.params.repositoryId);

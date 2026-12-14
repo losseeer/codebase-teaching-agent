@@ -89,7 +89,7 @@ export function AgentRail({ chat: t }: { chat: ScopedChatApi }): ReactElement {
       <div className="rail-foot">
         <div className="rail-meta">
           <LlmSettingsControl />
-          <button
+          {scope === "teaching" ? <button
             type="button"
             className={`rail-model-pill teaching-toggle${t.settings.pedagogy === "explanatory" ? " off" : ""}`}
             aria-label="切换引导式教学"
@@ -99,7 +99,7 @@ export function AgentRail({ chat: t }: { chat: ScopedChatApi }): ReactElement {
           >
             <Icon name="book" size={12} />
             <span className="pill-name">教学·{t.settings.pedagogy === "explanatory" ? "讲解" : "引导"}</span>
-          </button>
+          </button> : null}
         </div>
         {t.error ? <p className="error-message">{t.error}</p> : null}
         <form

@@ -108,6 +108,8 @@ export interface RespondOptions {
   analysis?: RepositoryAnalysis;
   /** search_code 语料：提供时开放检索工具。 */
   search?: SearchCorpus;
+  /** 静态产物的只读查询通道：提供时开放 `query_facts`。 */
+  facts?: FactsToolContext;
   onProgress?: (progress: TeachingProgress) => void;
   /** 外部中止信号：贯穿工具循环。 */
   signal?: AbortSignal;
@@ -305,6 +307,7 @@ export async function respondWithProvider(session: TutorSession, scope: ScopeRef
     scene: "teaching.turn",
     ...(repositoryPath ? { repositoryPath } : {}),
     ...(options.search ? { search: options.search } : {}),
+    ...(options.facts ? { facts: options.facts } : {}),
     ...(options.skills ? { skills: options.skills } : {}),
     ...(options.external ? { external: options.external } : {}),
     ...(options.budgetGuard ? { budgetGuard: options.budgetGuard } : {}),
@@ -421,7 +424,7 @@ export async function mapChat(input: { repoPath: string; analysis: RepositoryAna
   };
 }
 
-export async function practiceChat(input: { repoPath: string; exercise: Exercise; content: string; history?: ScopedChatTurn[]; provider: LlmProvider; threadId?: string; trace?: TurnTraceContext; signal?: AbortSignal; skills?: SkillsToolContext; profile?: string;   /** 过程事件回调。 */ onProgress?: (progress: MapChatProgress) => void }): Promise<ScopedChatResult> {
+export async function practiceChat(input: { repoPath: string; exercise: Exercise; content: string; history?: ScopedChatTurn[]; provider: LlmProvider; threadId?: string; trace?: TurnTraceContext; signal?: AbortSignal; skills?: SkillsToolContext; profile?: string; /** 本题已提交后由学习者手动开启：讲解模式。 */ explainMode?: boolean;   /** 过程事件回调。 */ onProgress?: (progress: MapChatProgress) => void }): Promise<ScopedChatResult> {
   const exercise = input.exercise;
   const sections: string[] = [`题型：${exercise.kind}\n题目：${exercise.title}\n${exercise.prompt}`];
   const egress: EgressCollector = [];
@@ -430,7 +433,7 @@ export async function practiceChat(input: { repoPath: string; exercise: Exercise
   }
   excerptsWithinBudget(input.repoPath, exercise.anchors.slice(0, 3), false, egress).forEach((block) => sections.push(block));
   const context = clip(sections.filter(Boolean).join("\n\n"), practiceContextCap());
-  const system = `${exerciseQaSystemPrompt({ profile: input.profile })}${input.skills ? `\n\n${input.skills.brief}` : ""}`;
+  const system = `${exerciseQaSystemPrompt({ profile: input.profile, explainMode: input.explainMode === true })}${input.skills ? `\n\n${input.skills.brief}` : ""}`;
   const conversation = conversationBlock(input.history, input.content, system.length + context.length);
   const user = `练习上下文：\n${context}\n\n${conversation.text}学习者的追问：${input.content}`;
   recordEgress({ repositoryPath: input.repoPath, scene: "practice.chat", sessionId: input.threadId, sources: egress, sent: user });

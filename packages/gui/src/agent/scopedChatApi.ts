@@ -65,6 +65,9 @@ export interface ScopedChatApi {
   setSettings: (next: TutorSettings | ((prev: TutorSettings) => TutorSettings)) => void;
   /** 切换教学档位并写回会话；没有会话时只留本地，首问再带上。 */
   setPedagogy: (pedagogy: TutorSettings["pedagogy"]) => void;
+  /** 练习对话的讲解模式：本题提交后才可开启，默认关闭。 */
+  practiceExplainMode: boolean;
+  setPracticeExplainMode: (on: boolean) => void;
   content: string;
   setContent: (next: string) => void;
   sending: boolean;
