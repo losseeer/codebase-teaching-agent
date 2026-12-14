@@ -629,7 +629,8 @@ useEffect(() => {
         ? await api.mapChatStream(repositoryId, {
             content: message,
             ...(mapScopePaths.length ? { scopePaths: mapScopePaths } : {}),
-            path: mapFile || undefined,
+            // 文件与目录都走 path；模块节点绑定（无 path）不传
+            path: mapFile || (mapBinding?.kind === "dir" ? mapBinding.path : "") || undefined,
             ...(openDiagram ? { diagramId: openDiagram.id } : {}),
             ...(resumeAsk ? { resumeAsk } : {}),
             threadId

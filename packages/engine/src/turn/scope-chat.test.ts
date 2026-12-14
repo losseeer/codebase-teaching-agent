@@ -215,6 +215,18 @@ describe("mapChat", () => {
     expect(user).not.toContain("README.md");
   });
 
+  it("绑定目录：给该目录下的已分析文件清单，不把目录当文件读", async () => {
+    const { provider, calls } = fakeProvider();
+    const withDir = { ...analysis, graph: { ...analysis.graph, imports: { "src/a.ts": [], "src/b.ts": [], "src/deep/c.ts": [], "other/d.ts": [] } } } as unknown as RepositoryAnalysis;
+    await mapChat({ repoPath: import.meta.dirname, analysis: withDir, path: "src", content: "这个目录干什么", provider });
+    const user = calls[0].user;
+    expect(user).toContain("绑定目录 src（该目录下 3 个已分析文件）");
+    expect(user).toContain("src/a.ts");
+    expect(user).toContain("src/deep/c.ts");
+    expect(user).not.toContain("other/d.ts");
+    expect(user, "目录不该走绑定文件摘录").not.toContain("绑定文件");
+  });
+
   it("选中范围清单全部未分析 → 不注入选中范围段，按全局视野作答", async () => {
     const { provider, calls } = fakeProvider();
     await mapChat({ repoPath: import.meta.dirname, analysis, scopePaths: ["nowhere/x.ts", "nowhere/y.ts", "nowhere/x.ts"], content: "问", provider, });

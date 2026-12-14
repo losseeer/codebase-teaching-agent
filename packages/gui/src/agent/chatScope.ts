@@ -5,7 +5,7 @@ export type Scope = "map" | "teaching" | "practice";
 export const SCOPES: ReadonlyArray<Scope> = ["map", "teaching", "practice"] as const;
 
 /** 架构全景的绑定情形：项目目录选文件 / 画布节点。 */
-export type MapBinding = { kind: "file" | "module"; title?: string; path?: string };
+export type MapBinding = { kind: "file" | "dir" | "module"; title?: string; path?: string };
 
 export const SCOPE_LABEL: Record<Scope, string> = {
   map: "架构全景",

@@ -384,6 +384,15 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
   }, [repositoryId, t]);
 
   /** 绑定节点给对话：核得上带文件清单，核不上退回全局视野。 */
+  /** 目录同样可以作对话范围：后端按已分析文件展开，不当成要读的文件。 */
+  const openDir = useCallback((path: string): void => {
+    t.setMapScope([]);
+    t.setMapFile("");
+    t.setMapBinding({ kind: "dir", path });
+    showToast(path ? `已选中目录 · ${path}` : "已选中仓库根目录");
+    emit(repositoryId, "file_anchored", { path: path || ".", source: "directory" });
+  }, [repositoryId, t]);
+
   const bindNode = useCallback((node: DiagramNode): void => {
     const files = filesOf(node);
     if (files.length) {
@@ -483,7 +492,9 @@ export function DiagramPage({ workspace, chat: t, visible, onQuickPrompt }: { wo
                 <RepoTree
                   nodes={index.fileTree}
                   onOpenFile={openFile}
+                  onOpenDir={openDir}
                   activePath={t.mapFile}
+                  activeDir={t.mapBinding?.kind === "dir" ? t.mapBinding.path : undefined}
                   lineOf={lineOf}
                   badge={(node, depth) => (depth === 0 ? groupLabel(node.name) : undefined)}
                 />

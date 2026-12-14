@@ -333,6 +333,9 @@ export async function respondWithProvider(session: TutorSession, scope: ScopeRef
 }
 
 /** 架构全景工作区的一轮对话，带图结构写工具与现状快照。 */
+/** 绑定目录时列出的文件上限：再多也只给清单，正文交给 query_facts 与 read_file。 */
+const MAX_DIR_FILES = 40;
+
 export async function mapChat(input: { repoPath: string; analysis: RepositoryAnalysis; scopePaths?: string[]; path?: string; content: string; history?: ScopedChatTurn[]; provider: LlmProvider; search?: SearchCorpus; threadId?: string; trace?: TurnTraceContext; onProgress?: (progress: MapChatProgress) => void; signal?: AbortSignal; profile?: string; /** 图结构改动通道；给了工具就必须给 `inventory` 现状。 */ diagram?: SetDiagramToolContext; /** 静态产物的只读查询通道。 */ facts?: FactsToolContext; /** 技能清单与正文取用通道。 */ skills?: SkillsToolContext; /** 提问通道；`resume` 表示本句是回答上一回合的提问。 */ ask?: { facets: AskFacet[]; resume?: AskResume }; /** 外部 MCP 工具面。 */ external?: ExternalToolContext; /** 回合检查点通道。 */ checkpoint?: TurnCheckpointChannel; /** 每轮工具调用前的预算检查。 */ budgetGuard?: () => string | undefined }): Promise<ScopedChatResult> {
   const { analysis, path, provider } = input;
   const sections: string[] = [];
@@ -345,7 +348,13 @@ export async function mapChat(input: { repoPath: string; analysis: RepositoryAna
   // 画布现场快照：set_diagram 需要图元 id
   if (input.diagram?.inventory) sections.push(input.diagram.inventory);
   if (input.facts?.inventory) sections.push(input.facts.inventory);
-  const target = path;
+  // 绑定目标可能是文件，也可能是目录（架构全景左栏可以选目录）
+  const analyzed = new Set(Object.keys(analysis.graph.imports));
+  for (const symbol of analysis.graph.symbols) analyzed.add(symbol.path);
+  const dirPrefix = path ? `${path.replace(/\/+$/, "")}/` : "";
+  const dirFiles = dirPrefix ? [...analyzed].filter((file) => file.startsWith(dirPrefix)).sort() : [];
+  const boundDir = dirFiles.length ? path! : undefined;
+  const target = boundDir ? undefined : path;
   if (target) {
     const { importsOut, importedBy, outTwo, inTwo } = graphNeighborhood(analysis, target);
     if (importsOut.length || importedBy.length || outTwo.length || inTwo.length) {
@@ -354,7 +363,11 @@ export async function mapChat(input: { repoPath: string; analysis: RepositoryAna
     const calls = callNeighborhoodSection(analysis, target);
     if (calls) sections.push(calls);
   }
-  if (path) {
+  if (boundDir) {
+    // 目录不做摘录（读目录没有内容）：给文件清单，职责描述由模型经 query_facts 核
+    const listed = dirFiles.slice(0, MAX_DIR_FILES);
+    sections.push(`绑定目录 ${boundDir}（该目录下 ${dirFiles.length} 个已分析文件）：\n${listed.join("\n")}${dirFiles.length > MAX_DIR_FILES ? `\n…其余 ${dirFiles.length - MAX_DIR_FILES} 个未列出` : ""}`);
+  } else if (path) {
     const bound = excerptForAnchor(input.repoPath, { path, line: 1, label: "绑定文件" }, true, egress);
     if (bound) sections.push(bound);
   }
