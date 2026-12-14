@@ -31,6 +31,8 @@ function surfaceContext(repository: ImportedRepository, scope: AgentScope, opera
   }
   if (scope === "teaching") {
     ctx.search = {} as NonNullable<ToolContext["search"]>;
+    // 代码问答的回合装配与教学技能都要求先查静态产物（teach-code-concepts §5），能力面必须一致
+    ctx.facts = { apply: () => "" };
     return ctx;
   }
   const plan = PRACTICE_FACE_PLAN[operation];

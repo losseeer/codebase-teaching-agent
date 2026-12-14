@@ -99,6 +99,6 @@ describe("GET /agent-surface 的只读能力面", () => {
     expect(teaching.directories).toEqual([dir]);
     expect(teaching.tools.find((tool) => tool.name === "read_skill")?.available).toBe(true);
     expect(teaching.tools.find((tool) => tool.name === "search_code")?.available).toBe(true);
-    expect(teaching.tools.find((tool) => tool.name === "query_facts")?.available).toBe(false);
+    expect(teaching.tools.find((tool) => tool.name === "query_facts")?.available).toBe(true);
   });
 });

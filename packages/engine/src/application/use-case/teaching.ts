@@ -20,6 +20,7 @@ import { buildLearnerSnapshot } from "../../learner/snapshot.js";
 import type { LlmProvider } from "../port/llm-provider.js";
 import { LlmAbortedError } from "../port/llm-provider.js";
 import { importer, learnerStore, lightLlm, profileMemory, profileStore } from "../../infrastructure/composition-root.js";
+import { factsToolFor } from "../../infrastructure/canvas-tools.js";
 import { withExercisePorts } from "../../infrastructure/exercise-ports.js";
 import { dedupeFileReads, fileReadAuditPayload } from "../../source/read-file.js";
 import { codeSearchAuditPayload } from "../../source/search-code.js";
@@ -168,19 +169,22 @@ export type TeachingTurnOutcome = {
 /** 跑一个教学回合，返回 done 帧的载荷。 */
 export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmProvider, stream: ScopedTurnStream, monthlyBudgetUsd: number): Promise<TeachingTurnOutcome> {
   const { repository, session, scope, question } = turn;
+  // 与架构全景同一条读取快照：静态产物查询（query_facts）走 pin 住的库，回合结束即释放
+  const overlayDatabase = repository.handle.pin();
   const outcome = await respondWithProvider(session, scope, question, provider, undefined, repository.path, {
     learnerSnapshot: turn.learnerSnapshot,
     profile: turn.profile,
     index: repository.index,
     analysis: repository.analysis,
     search: searchCorpusFor(repository),
+    facts: factsToolFor(repository, overlayDatabase),
     checkpoint: turnCheckpointChannel({ repositoryPath: repository.path, threadId: session.id, scene: "teaching.turn" }),
     budgetGuard: turnBudgetGuard(repository.handle),
     trace: { repositoryId: repository.index.repositoryId, threadId: session.id, prompt: question },
     onProgress: (progress) => stream.send({ type: "progress", payload: progress }),
     ...(await externalAndSkills(lightLlm())),
     ...(stream.signal ? { signal: stream.signal } : {})
-  });
+  }).finally(() => repository.handle.unpin());
   // 末次返回之后才到达的中止不会抛错，这里按作废收尾
   if (stream.signal?.aborted) {
     recordUnfinishedTurn({ repositoryPath: repository.path, repositoryId: repository.index.repositoryId, scene: "teach", provider: provider.modelVersion, outcome: "aborted", threadId: outcome.session.id, audits: auditsFromResult(outcome) });

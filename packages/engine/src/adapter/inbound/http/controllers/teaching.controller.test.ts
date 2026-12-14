@@ -43,6 +43,15 @@ describe("代码问答工作区（SSE）", () => {
     expect(fx.lastEvent("turn_text").payload.answer).toBe(reply);
   });
 
+  it("teach：回合工具面带 query_facts（静态产物查询在代码问答可用）", async () => {
+    const sessionId = await openSession();
+    fx.scripted = ["先看静态产物再回答。"];
+    const before = fx.sentTools.length;
+    await fx.app.inject({ method: "POST", url: `/api/sessions/${sessionId}/messages`, payload: { content: "这个函数的分支长什么样？" } });
+    expect(fx.sentTools.length).toBeGreaterThan(before);
+    expect(fx.sentTools[before].names).toContain("query_facts");
+  });
+
   it("teach：首问落下后标题改成用户原话前 5 字", async () => {
     const sessionId = await openSession();
     fx.scripted = ["先看 registerOrder。"];
