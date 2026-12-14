@@ -12,6 +12,9 @@ node_modules/
 .turbo/
 .cache/
 
+# 原生模块预编译 binding：由 `pnpm setup:native` 按平台下载，不入仓
+packages/engine/native/
+
 # Local runtime state (engine work dir + imported repos' .tutor/)
 .tutor/
 .tutor-*/
@@ -69,6 +72,7 @@ test-results/
 coverage/
 
 # Visual-test capture scratch (Playwright MCP 调试)
+.screenshots/
 course-*.png
 practice-*.png
 tutor-*.png
