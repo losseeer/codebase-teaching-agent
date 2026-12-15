@@ -332,8 +332,8 @@ function EngineOffline({ repositoryPath, onRetry }: { repositoryPath: string; on
     <div className="page page-import">
       <div className="import-wrap">
         <div className="import-hero">
-          <h1>连不上本地引擎</h1>
-          <p>仓库已保留（{repositoryPath}）。本地服务没起来或正在重启，稍后可点重新校验。</p>
+          <h1>无法连接本地引擎</h1>
+          <p>仓库已保留（{repositoryPath}）。本地服务未启动或正在重启，稍后可重新校验。</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onRetry}>重新校验</button>
       </div>

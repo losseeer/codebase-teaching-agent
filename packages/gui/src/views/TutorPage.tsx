@@ -68,7 +68,7 @@ export function TutorPage({ workspace, chat: t, visible }: { workspace: Workspac
       if (isNewFile) emit(repositoryId, "file_opened", { path, line, trigger: open.trigger ?? "manual" });
       else emit(repositoryId, "line_located", { path, line, trigger: open.trigger ?? "manual" });
       if (open.toast !== false) showToast(`已打开 · ${path}`);
-    } catch { showToast(`读不到 · ${path}`); }
+    } catch { showToast(`读取失败 · ${path}`); }
   }, [repositoryId]);
 
   /** 目录也可作教学域。 */
@@ -193,8 +193,8 @@ export function TutorPage({ workspace, chat: t, visible }: { workspace: Workspac
           <span className="faint">/</span>
           <span>代码问答</span>
           <span className="faint">·</span>
-          <span className="muted" title={t.scopeRef ? t.scopeLabel : "还没选文件"}>
-            {t.scopeRef ? t.scopeLabel : "还没选文件"}
+          <span className="muted" title={t.scopeRef ? t.scopeLabel : "未选择文件"}>
+            {t.scopeRef ? t.scopeLabel : "未选择文件"}
           </span>
         </>}
         actions={<span className="fs-11 faint mono" title="⌘P 搜文件；点目录可按整个目录问答">⌘P 快速打开</span>}

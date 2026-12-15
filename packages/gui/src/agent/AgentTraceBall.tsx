@@ -308,7 +308,7 @@ function StepStatus({ step }: { step: TraceStep }): ReactElement {
 function SkillsView({ surface, error, loading }: { surface: AgentSurface | null; error: string | null; loading: boolean }): ReactElement {
   if (loading && !surface) return <p className="field-note">正在读取技能清单…</p>;
   if (error) return <p className="field-note">{error}</p>;
-  if (!surface) return <p className="field-note">读不到技能清单。</p>;
+  if (!surface) return <p className="field-note">无法读取技能清单。</p>;
   return (
     <>
       {surface.skills.length ? (
@@ -336,7 +336,7 @@ function SkillsView({ surface, error, loading }: { surface: AgentSurface | null;
 function ToolsView({ surface, error, loading }: { surface: AgentSurface | null; error: string | null; loading: boolean }): ReactElement {
   if (loading && !surface) return <p className="field-note">正在读取工具清单…</p>;
   if (error) return <p className="field-note">{error}</p>;
-  if (!surface) return <p className="field-note">读不到工具清单。</p>;
+  if (!surface) return <p className="field-note">无法读取工具清单。</p>;
   return (
     <section className="surface-group">
       <div className="trace-group-head"><span>清单</span><span className="trace-count">{surface.tools.filter((tool) => tool.available).length} 可用</span></div>

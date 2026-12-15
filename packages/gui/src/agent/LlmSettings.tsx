@@ -460,11 +460,11 @@ function activeSummary(llm: LlmSettings | null, loadFailed: boolean): { pill: st
   const thinking = llm?.thinking === "auto" || !llm?.thinking ? "自动" : THINKING_EFFORT_LABEL[llm.thinking];
   if (!llm) {
     return loadFailed
-      ? { pill: "读不到", text: "读不到模型设置（引擎没连上）", title: "", hint: "", thinking, local: true }
+      ? { pill: "读取失败", text: "模型设置读取失败（未连接引擎）", title: "", hint: "", thinking, local: true }
       : { pill: "读取中…", text: "读取中…", title: "", hint: "", thinking, local: false };
   }
   if (llm.activeMode === "local") {
-    return { pill: "未配模型", text: "未配模型（不发请求）", title: llm.activeProvider ?? "", hint: "服务商或密钥没配齐：对话与 LLM 出题会被当场挡下，摘要与规则题走确定性档。", thinking, local: true };
+    return { pill: "未配模型", text: "未配模型（不发请求）", title: llm.activeProvider ?? "", hint: "服务商或密钥未配置完整：对话与 LLM 出题会被拒绝，摘要与规则题使用确定性档。", thinking, local: true };
   }
   const [protocol, ...model] = (llm.activeModel ?? "").split(":");
   const slug = model.join(":") || llm.activeModel || "Auto";

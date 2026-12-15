@@ -205,7 +205,7 @@ function boundFor(scope: Scope, t: ScopedChatApi): string {
     return binding.path ? `节点「${binding.title}」 · ${binding.path}` : `节点「${binding.title}」`;
   }
   if (scope === "teaching") {
-    if (!t.scopeRef) return "还没选文件";
+    if (!t.scopeRef) return "未选择文件";
     return `${t.scopeRef.startsWith("dir:") ? "目录" : "文件"} · ${t.scopeRef.slice(t.scopeRef.indexOf(":") + 1)}`;
   }
   if (!t.practiceUnit) return "未开始练习";
