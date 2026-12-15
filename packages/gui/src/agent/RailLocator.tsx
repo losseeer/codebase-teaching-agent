@@ -53,7 +53,7 @@ export function RailLocator({ points, scrollRef }: { points: LocatorPoint[]; scr
     };
   }, [points, scrollRef, show]);
 
-  const gap = useMemo(() => (points.length > 30 ? 2 : points.length > 18 ? 4 : 6), [points.length]);
+  const gap = useMemo(() => (points.length > 30 ? 1 : points.length > 18 ? 3 : 5), [points.length]);
   if (!show) return null;
 
   const jump = (id: string): void => {
@@ -72,9 +72,10 @@ export function RailLocator({ points, scrollRef }: { points: LocatorPoint[]; scr
           className={index === active ? "active" : ""}
           aria-label={previewOf(point.text)}
           aria-current={index === active ? "true" : undefined}
-          title={previewOf(point.text)}
           onClick={() => jump(point.id)}
-        />
+        >
+          <span className="rail-locator-tip" role="tooltip">{previewOf(point.text)}</span>
+        </button>
       ))}
     </nav>
   );

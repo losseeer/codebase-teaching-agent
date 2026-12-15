@@ -865,7 +865,11 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .rail-entry { display: flex; flex-direction: column; min-width: 0; }
 .rail-msgs { padding-left: 26px; }
 .rail-locator { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; z-index: 2; max-height: calc(100% - 24px); }
-.rail-locator button { width: 10px; height: 3px; padding: 0; border: 0; border-radius: 99px; background: var(--border-strong); opacity: 0.55; cursor: pointer; transition: width 120ms ease, background 120ms ease, opacity 120ms ease; flex: 0 0 auto; }
-.rail-locator button:hover { width: 16px; opacity: 1; }
-.rail-locator button.active { width: 18px; background: var(--ink-2); opacity: 1; }
-.rail-locator button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rail-locator button { position: relative; width: 18px; height: 10px; padding: 0; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; flex: 0 0 auto; }
+.rail-locator button::before { content: ""; width: 10px; height: 3px; border-radius: 99px; background: var(--border-strong); opacity: 0.55; transition: width 120ms ease, background 120ms ease, opacity 120ms ease; }
+.rail-locator button:hover::before { width: 16px; opacity: 1; }
+.rail-locator button.active::before { width: 18px; background: var(--ink-2); opacity: 1; }
+.rail-locator button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.rail-locator-tip { position: absolute; left: 100%; top: 50%; transform: translateY(-50%) translateX(-2px); margin-left: 8px; width: max-content; max-width: 220px; padding: 4px 8px; border-radius: var(--r-sm, 6px); background: var(--ink); color: var(--surface); font-size: var(--fs-11); line-height: 1.35; text-align: left; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; z-index: 5; transition: opacity 90ms ease, transform 90ms ease, visibility 0s linear 90ms; }
+.rail-locator button:hover .rail-locator-tip, .rail-locator button:focus-visible .rail-locator-tip { opacity: 1; visibility: visible; transform: translateY(-50%) translateX(0); transition-delay: 50ms; }
+.rail-locator button:active .rail-locator-tip { opacity: 0; }
