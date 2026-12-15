@@ -1,7 +1,8 @@
 
-import {useEffect, useRef, useState, type ReactElement } from "react";
+import {useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Markdown } from "./Markdown";
 import { LlmSettingsControl } from "./LlmSettings";
+import { RailLocator, type LocatorPoint } from "./RailLocator";
 import { ColumnResizer } from "../ui/ColumnResizer";
 import { DangerDialog } from "../ui/DangerDialog";
 import { Icon } from "../ui/icons";
@@ -13,6 +14,8 @@ import type { ThreadItem } from "./threadItems";
 export function AgentRail({ chat: t }: { chat: ScopedChatApi }): ReactElement {
   const { scope, threads } = t;
   const items = threads[scope];
+  /** 定位条只给用户提问打点：agent 段落与提示行不是要找的锚点。 */
+  const userPoints: LocatorPoint[] = useMemo(() => items.filter((item) => item.kind === "user").map((item) => ({ id: item.id, text: item.text })), [items]);
   const threadRef = useRef<HTMLDivElement | null>(null);
   /** 是否贴底跟随：用户上翻解除，翻回底部恢复。 */
   const stickToBottom = useRef(true);
@@ -67,9 +70,14 @@ export function AgentRail({ chat: t }: { chat: ScopedChatApi }): ReactElement {
         </div>
       </div>
 
+      <div className="rail-msgs-wrap">
       <div className="rail-msgs" ref={threadRef} aria-live="polite">
         {items.length === 0 && !t.liveAnswer && !t.sending ? <EmptyTurn scope={scope} /> : null}
-        {items.map((item) => <ThreadEntry key={item.id} item={item} onOpenDiagram={t.requestOpenDiagram} onAnswer={(text, askId) => { void t.sendMap(text, askId); }} onRetry={(text) => { void t.sendMap(text); }} answerable={!t.sending} liveAskId={t.liveAsk[scope]} onDelete={item.kind === "user" ? () => setPendingMessageDelete({ id: item.id, text: item.text, user: true }) : undefined} />)}
+        {items.map((item) => (
+          <div key={item.id} className="rail-entry" data-msg-id={item.id}>
+            <ThreadEntry item={item} onOpenDiagram={t.requestOpenDiagram} onAnswer={(text, askId) => { void t.sendMap(text, askId); }} onRetry={(text) => { void t.sendMap(text); }} answerable={!t.sending} liveAskId={t.liveAsk[scope]} onDelete={item.kind === "user" ? () => setPendingMessageDelete({ id: item.id, text: item.text, user: true }) : undefined} />
+          </div>
+        ))}
         {/* 过程指示：有流式正文时让位，避免双重提示 */}
         {t.sending && t.progress[scope].length > 0 && !t.liveAnswer ? (
           <div className="msg msg-agent">
@@ -84,6 +92,8 @@ export function AgentRail({ chat: t }: { chat: ScopedChatApi }): ReactElement {
             <div className="msg-bubble msg-streaming"><Markdown content={t.liveAnswer} /></div>
           </div>
         ) : null}
+      </div>
+      <RailLocator points={userPoints} scrollRef={threadRef} />
       </div>
 
       <div className="rail-foot">

@@ -859,3 +859,13 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .explain-toggle.off { color: var(--ink-3); cursor: not-allowed; }
 .explain-toggle.off:hover { border-color: var(--border); color: var(--ink-3); }
 .explain-toggle.off .pill-switch { opacity: 0.5; }
+
+/* 对话定位条：只给用户提问打点；当前滚动位置所在那条加粗加长 */
+.rail-msgs-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rail-entry { display: flex; flex-direction: column; min-width: 0; }
+.rail-msgs { padding-left: 26px; }
+.rail-locator { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; z-index: 2; max-height: calc(100% - 24px); }
+.rail-locator button { width: 10px; height: 3px; padding: 0; border: 0; border-radius: 99px; background: var(--border-strong); opacity: 0.55; cursor: pointer; transition: width 120ms ease, background 120ms ease, opacity 120ms ease; flex: 0 0 auto; }
+.rail-locator button:hover { width: 16px; opacity: 1; }
+.rail-locator button.active { width: 18px; background: var(--ink-2); opacity: 1; }
+.rail-locator button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
