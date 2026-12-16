@@ -426,7 +426,6 @@ const THINKING_EFFORT_LABEL: Record<"off" | "low" | "high" | "max", string> = {
   max: "最大"
 };
 
-/** 单价占位：留空时展示 .env 的值。 */
 /** 单价占位：直接显示当前生效的数值，两层都没配才留空。 */
 function ratePlaceholder(llm: LlmSettings | null, key: "input" | "output" | "cacheHit"): string {
   const source = llm?.pricingSources?.[key];
