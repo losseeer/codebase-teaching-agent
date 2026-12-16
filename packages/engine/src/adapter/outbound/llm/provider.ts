@@ -127,44 +127,84 @@ function toOpenAiMessage(message: LlmMessage): Record<string, unknown> {
   return payload;
 }
 
+/** 思考预留（token）：从单次输出硬顶里划出，不再额外加在请求上。 */
+export function reasoningHeadroomTokens(): number {
+  const raw = process.env.TUTOR_LLM_REASONING_HEADROOM?.trim();
+  // 空串按默认 6000，显式填 0 才是关闭
+  const headroom = raw ? Number(raw) : 6_000;
+  return Number.isFinite(headroom) && headroom > 0 ? Math.floor(headroom) : 0;
+}
+
+/** profile 手填的单次输出上限；没填或非法返回 undefined。 */
+function profileOutputCap(): number | undefined {
+  const raw = Number(activeProfile()?.maxOutputTokens ?? "");
+  return Number.isInteger(raw) && raw > 0 ? raw : undefined;
+}
+
+/**
+  单次输出硬顶（token，思考 + 正文合计）：优先取当前配置手填值；
+  没填时按缺省硬顶 = 正文缺省预算 + 思考预留。占位符显示的就是这个值。
+*/
+export function outputCapTokens(headroom: number = reasoningHeadroomTokens()): number {
+  return profileOutputCap() ?? DEFAULT_MAX_TOKENS + headroom;
+}
+
+interface OutputBudget {
+  /** 实际发给端点的 max_tokens（正文 + 思考预留）。 */
+  maxTokens: number;
+  contentTokens: number;
+  reasoningTokens: number;
+  /** 是否顶到单次输出硬顶。 */
+  atCap: boolean;
+  cap: number;
+  /** 硬顶来自配置手填还是缺省。 */
+  explicitCap: boolean;
+}
+
+/** 正文预算 + 思考预留，整体不超过单次输出硬顶：上限永远包含思考。 */
+function outputBudgetOf(contentRequested: number, cap: number, headroom: number, explicitCap: boolean): OutputBudget {
+  // 至少给正文留 1 个 token：思考预留不能把硬顶吃空
+  const reasoningTokens = Math.min(headroom, Math.max(0, cap - 1));
+  const contentTokens = Math.max(1, Math.min(contentRequested, cap - reasoningTokens));
+  const maxTokens = contentTokens + reasoningTokens;
+  return { maxTokens, contentTokens, reasoningTokens, atCap: maxTokens >= cap, cap, explicitCap };
+}
+
 export class OpenAICompatibleProvider implements LlmProvider {
   readonly name = "OpenAI-compatible teaching model";
   readonly modelVersion: string;
   private readonly fetchImpl: typeof fetch;
-  /** 推理 token 余量，加到 max_tokens 上。 */
+  /** 思考预留：从单次输出硬顶里划给思考，不计入正文预算。 */
   private readonly reasoningHeadroom: number;
-  /** 该模型单次输出上限；0 = 未填，不设上限。 */
-  private readonly outputLimit: number;
+  /** 单次输出硬顶（思考 + 正文合计）。 */
+  private readonly outputCap: number;
+  /** 硬顶是否来自配置手填。 */
+  private readonly explicitCap: boolean;
 
   constructor(private readonly options: FetchProviderOptions) {
     this.modelVersion = `openai:${options.model}`;
-    const limit = Number(activeProfile()?.maxOutputTokens ?? "");
-    this.outputLimit = Number.isInteger(limit) && limit > 0 ? limit : 0;
     this.fetchImpl = options.fetchImpl ?? fetch;
-    const raw = process.env.TUTOR_LLM_REASONING_HEADROOM?.trim();
-    // 空串按默认 6000，显式填 0 才是关闭
-    const headroom = raw ? Number(raw) : 6_000;
-    this.reasoningHeadroom = Number.isFinite(headroom) && headroom > 0 ? Math.floor(headroom) : 0;
-  }
-
-  /** 输出预算不超过该模型的单次上限：超了端点会拒或静默截断。 */
-  private budget(raw: number): number {
-    return this.outputLimit ? Math.min(raw, this.outputLimit) : raw;
+    this.reasoningHeadroom = reasoningHeadroomTokens();
+    const own = profileOutputCap();
+    this.explicitCap = own !== undefined;
+    this.outputCap = own ?? DEFAULT_MAX_TOKENS + this.reasoningHeadroom;
   }
 
   async complete(input: LlmCompletionInput): Promise<LlmCompletion> {
     input = screenOutbound(input);
-    const base = this.budget(input.maxTokens ?? DEFAULT_MAX_TOKENS);
-    const first = await this.attemptOnce(input, this.budget(base + this.reasoningHeadroom));
-    if (!first.truncated) return first.completion;
-    if (!this.reasoningHeadroom) throw OpenAICompatibleProvider.truncatedError(base, 0, false);
-    const second = await this.attemptOnce(input, this.budget(base + this.reasoningHeadroom * 2));
-    if (second.truncated) throw OpenAICompatibleProvider.truncatedError(base + this.reasoningHeadroom * 2, this.reasoningHeadroom, true);
-    return { ...second.completion, headroomEscalated: true };
+    const budget = outputBudgetOf(input.maxTokens ?? DEFAULT_MAX_TOKENS, this.outputCap, this.reasoningHeadroom, this.explicitCap);
+    const attempt = await this.attemptOnce(input, budget.maxTokens);
+    if (attempt.truncated) throw OpenAICompatibleProvider.truncatedError(budget);
+    return attempt.completion;
   }
 
-  private static truncatedError(budget: number, headroom: number, escalated: boolean): Error {
-    return new Error(`LLM 补全${escalated ? "两发都" : ""}被 max_tokens=${String(budget)} 截断且正文为空：推理模型的思考 token 计入这个上限。当前余量 TUTOR_LLM_REASONING_HEADROOM=${String(headroom)}——再调大它，或改用非推理模型。`);
+  private static truncatedError(budget: OutputBudget): Error {
+    const head = `LLM 补全被 max_tokens=${String(budget.maxTokens)} 截断且正文为空：推理模型的思考 token 计入这个上限。`;
+    if (budget.atCap) {
+      const where = budget.explicitCap ? "配置里的「单次最大输出」" : `缺省单次输出上限（正文缺省 ${String(DEFAULT_MAX_TOKENS)} + 思考预留）`;
+      return new Error(`${head}当前上限 ${String(budget.cap)} 已用满，其中思考预留 ${String(budget.reasoningTokens)}、正文可用 ${String(budget.contentTokens)}；调大 TUTOR_LLM_REASONING_HEADROOM 不会增大上限，请调大${where}，或改用非推理模型。`);
+    }
+    return new Error(`${head}当前余量 TUTOR_LLM_REASONING_HEADROOM=${String(budget.reasoningTokens)}——必要时调大它，或改用非推理模型。`);
   }
 
   /** 发送一次请求并解析；截断时返回 `truncated` 而不抛错。 */

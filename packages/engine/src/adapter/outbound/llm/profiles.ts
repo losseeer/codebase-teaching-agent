@@ -20,7 +20,7 @@ export interface LlmProfile {
   cacheHitUsdPerMillion: string;
   /** 该模型的上下文窗口（token）；空串 = 未填，回落环境变量与缺省。 */
   contextWindow: string;
-  /** 该模型的单次输出上限（token）；空串 = 不设上限。 */
+  /** 该模型的单次输出上限（token，思考与正文合计）；空串 = 用缺省硬顶。 */
   maxOutputTokens: string;
 }
 

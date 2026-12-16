@@ -41,8 +41,6 @@ export interface LlmCallRecord {
   attempts?: number;
   /** 每次尝试各自的墙钟（ms）。 */
   attemptMs?: number[];
-  /** 该次调用经过推理预算升档。 */
-  headroomEscalated?: true;
 }
 
 /** 从结果或错误对象上取尝试次数与每次耗时。 */
@@ -143,7 +141,6 @@ export class LoggingLlmProvider implements LlmProvider {
         ok: true,
         ms: Date.now() - started,
         ...attemptStats(completion),
-        ...(completion.headroomEscalated ? { headroomEscalated: true as const } : {}),
         ...(completion.usage ? {
           inputTokens: completion.usage.inputTokens,
           outputTokens: completion.usage.outputTokens,

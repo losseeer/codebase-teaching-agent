@@ -1,11 +1,10 @@
 import { readRepositorySettings } from "../orchestration/paid-turn.js";
 import { currentPricing, pricingSourceOf, summarizeCost } from "../../cost/cost.js";
-import { resolveLlmConfig, teachingProviderStatus, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS } from "../../adapter/outbound/llm/provider.js";
+import { outputCapTokens, resolveLlmConfig, teachingProviderStatus, TIMEOUT_MAX_MS, TIMEOUT_MIN_MS } from "../../adapter/outbound/llm/provider.js";
 import { LLM_PROVIDERS, PRICING_KEYS, THINKING_EFFORTS, effectiveLlmConfig, getLlmRuntimeSettings, normalizeRate, normalizeTimeoutMs, publicLlmSettings, setLlmRuntimeSettings } from "../../adapter/outbound/llm/runtime.js";
 /** 思考档位取值 = 运行时清单的成员。 */
 type ThinkingEffort = (typeof THINKING_EFFORTS)[number];
 import { isThinkingEffortSupported, resolveThinkingCapability, supportedThinkingEfforts } from "../../adapter/outbound/llm/thinking.js";
-import { DEFAULT_MAX_TOKENS } from "../port/llm-provider.js";
 import { contextWindowTokens, llmProfileStore, repositoryOr404, teachingLlm } from "../../infrastructure/composition-root.js";
 
 /**
@@ -54,7 +53,7 @@ export function llmSettingsView(): Record<string, unknown> {
       timeoutMs: fallback.timeoutMs,
       // 占位符要显示「不填会用什么」，这两个数就是那个值
       contextWindow: contextWindowTokens(),
-      maxOutputTokens: DEFAULT_MAX_TOKENS
+      maxOutputTokens: outputCapTokens()
     },
     pricing: currentPricing(),
     pricingSources: { input: pricingSourceOf("input"), output: pricingSourceOf("output"), cacheHit: pricingSourceOf("cacheHit") },

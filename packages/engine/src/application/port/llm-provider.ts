@@ -33,7 +33,7 @@ export interface LlmMessage {
   reasoningContent?: string;
 }
 
-/** 没写输出预算的场景共用这个缺省：按主流端点的最大输出档给。 */
+/** 调用方没写输出预算时的缺省正文预算（不含思考预留）。 */
 export const DEFAULT_MAX_TOKENS = 8_000;
 
 export interface LlmCompletionInput {
@@ -45,7 +45,7 @@ export interface LlmCompletionInput {
   tools?: LlmTool[];
   /** [DEV ONLY] 工具轮是否强制只输出 tool_calls；省略时由端点决定（当前为 auto）。 */
   toolChoice?: "auto" | "required";
-  /** 输出预算；省略即取 `DEFAULT_MAX_TOKENS`。 */
+  /** 正文输出预算（不含思考预留）；省略即取 `DEFAULT_MAX_TOKENS`。 */
   maxTokens?: number;
   temperature?: number;
   /** 思考模式档位；省略时不发思考字段。 */
@@ -84,8 +84,6 @@ export interface LlmCompletion {
   attempts?: number;
   /** 每次尝试各自的墙钟（ms），按发生顺序。 */
   attemptMs?: number[];
-  /** 本次调用的 max_tokens 加过一档推理余量后才成功。 */
-  headroomEscalated?: boolean;
 }
 
 /** 正文被输出上限截断时给用户的尾注。 */

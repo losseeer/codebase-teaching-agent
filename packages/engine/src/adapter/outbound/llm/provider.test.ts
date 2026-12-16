@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLlmProvider, OpenAICompatibleProvider, RetryLlmProvider, resolveLlmConfig, screenOutbound, ThinkingOverrideLlmProvider } from "./provider.js";
+import { createLlmProvider, OpenAICompatibleProvider, outputCapTokens, RetryLlmProvider, resolveLlmConfig, screenOutbound, ThinkingOverrideLlmProvider } from "./provider.js";
 import { DEFAULT_MAX_TOKENS, LlmAbortedError, type LlmProvider } from "../../../application/port/llm-provider.js";
 
 function jsonResponse(payload: unknown): Response {
@@ -12,8 +15,24 @@ function chatBody(content: unknown, finishReason: string): unknown {
 
 const OPTIONS = { endpoint: "https://llm.example.com/v1", apiKey: "test-key", model: "test-model", timeoutMs: 5_000 };
 
+const temporaryDirs: string[] = [];
+
+/** 指定当前激活 profile 的「单次最大输出」；空串 = 不填。 */
+function setProfileOutputCap(maxOutputTokens: string): void {
+  const dir = mkdtempSync(join(tmpdir(), "llm-output-cap-"));
+  temporaryDirs.push(dir);
+  const file = join(dir, "llm-profiles.json");
+  writeFileSync(file, JSON.stringify({
+    activeId: "p1",
+    profiles: [{ id: "p1", name: "测试", provider: "openai-compatible", model: "test-model", baseUrl: "", apiKey: "", inputUsdPerMillion: "", outputUsdPerMillion: "", cacheHitUsdPerMillion: "", contextWindow: "", maxOutputTokens }]
+  }));
+  process.env.TUTOR_LLM_PROFILES_FILE = file;
+}
+
 afterEach(() => {
   delete process.env.TUTOR_LLM_REASONING_HEADROOM;
+  delete process.env.TUTOR_LLM_PROFILES_FILE;
+  for (const dir of temporaryDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe("OpenAICompatibleProvider", () => {
@@ -101,7 +120,7 @@ describe("OpenAICompatibleProvider", () => {
     expect(captured?.max_tokens).toBe(700);
   });
 
-  it("finish=length 且 content 为空：先抬一档重发，两发都空才抛，报的是最后一发的预算", async () => {
+  it("finish=length 且 content 为空：单发即抛，报实际发出的 max_tokens", async () => {
     const sent: number[] = [];
     const fetchImpl = (async (_url: string, init?: RequestInit) => {
       sent.push((JSON.parse(String((init as RequestInit).body)) as { max_tokens: number }).max_tokens);
@@ -109,8 +128,8 @@ describe("OpenAICompatibleProvider", () => {
     }) as typeof fetch;
     const provider = new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl });
     await expect(provider.complete({ system: "s", user: "u", maxTokens: 300 }))
-      .rejects.toThrow(/两发都被 max_tokens=12300 截断.*推理模型/);
-    expect(sent, "6300 → 12300：被截断后把余量翻倍再发一次，不原样重发").toEqual([6300, 12300]);
+      .rejects.toThrow(/max_tokens=6300 截断.*TUTOR_LLM_REASONING_HEADROOM=6000/);
+    expect(sent, "正文预算 300 + 思考预留 6000，只发一次").toEqual([6300]);
   });
 
   it("非 length 的空 content 保持通用错误", async () => {
@@ -486,7 +505,7 @@ describe("RetryLlmProvider", () => {
 });
 
 // Response 的 body 只能读一次，夹具按工厂函数逐次新建
-describe("OpenAICompatibleProvider 的推理预算升档", () => {
+describe("OpenAICompatibleProvider 的单次输出硬顶与思考预留", () => {
   function scripted(bodies: Array<() => Response>) {
     const sent: number[] = [];
     let call = 0;
@@ -500,35 +519,70 @@ describe("OpenAICompatibleProvider 的推理预算升档", () => {
     return { fetchImpl, sent };
   }
 
-  it("第一发被思考挤空 ⇒ 第二发把 max_tokens 抬高一档再发，并在结果上留痕", async () => {
+  it("没填输出上限：缺省硬顶 = 正文缺省 8000 + 思考预留 6000", () => {
     process.env.TUTOR_LLM_REASONING_HEADROOM = "6000";
-    const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("", "length")), () => jsonResponse(chatBody("这次有正文", "stop"))]);
-    const done = await new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 700 });
-    expect(sent, "第一发 700+6000，第二发 700+2×6000：抬的是思考余量的预算，不是随便加码").toEqual([6700, 12700]);
-    expect(done.text).toBe("这次有正文");
-    expect(done.headroomEscalated).toBe(true);
+    expect(outputCapTokens()).toBe(DEFAULT_MAX_TOKENS + 6000);
+    process.env.TUTOR_LLM_REASONING_HEADROOM = "0";
+    expect(outputCapTokens()).toBe(DEFAULT_MAX_TOKENS);
   });
 
-  it("两发都被截断才抛：话说清最后一发的预算与当前余量", async () => {
+  it("配置了单次输出上限：上限是硬顶，思考从顶内预留，不再加在顶外", async () => {
+    setProfileOutputCap("8000");
+    process.env.TUTOR_LLM_REASONING_HEADROOM = "6000";
+    const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("ok", "stop"))]);
+    await new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 8000 });
+    // 正文预算被钳到 8000 - 6000 = 2000；请求恰好等于硬顶 8000，不会发出 14000
+    expect(sent).toEqual([8000]);
+  });
+
+  it("截断且上限已用满：只发一发，直说调大思考余量不会增大上限", async () => {
+    setProfileOutputCap("8000");
+    process.env.TUTOR_LLM_REASONING_HEADROOM = "6000";
+    const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("", "length"))]);
+    await expect(new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 8000 }))
+      .rejects.toThrow(/max_tokens=8000 截断.*上限 8000 已用满.*正文可用 2000.*调大 TUTOR_LLM_REASONING_HEADROOM 不会增大上限.*单次最大输出/);
+    expect(sent, "同样的 max_tokens 不再发第二发").toEqual([8000]);
+  });
+
+  it("上限高于需求时按需请求；截断提示调大思考余量", async () => {
+    setProfileOutputCap("16000");
     process.env.TUTOR_LLM_REASONING_HEADROOM = "6000";
     const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("", "length"))]);
     await expect(new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 700 }))
-      .rejects.toThrow(/两发都被 max_tokens=12700 截断.*TUTOR_LLM_REASONING_HEADROOM=6000/);
-    expect(sent).toEqual([6700, 12700]);
+      .rejects.toThrow(/max_tokens=6700 截断.*TUTOR_LLM_REASONING_HEADROOM=6000/);
+    expect(sent).toEqual([6700]);
   });
 
-  it("没写预算用缺省档，且余量关成 0 时只发一发就抛：同一份预算原样重发没有意义", async () => {
+  it("思考预留大于输出上限：硬顶不动，至少给正文留 1 个 token", async () => {
+    setProfileOutputCap("4000");
+    process.env.TUTOR_LLM_REASONING_HEADROOM = "6000";
+    const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("ok", "stop"))]);
+    await new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 8000 });
+    expect(sent).toEqual([4000]);
+  });
+
+  it("思考预留关成 0：请求等于正文预算，不超过硬顶", async () => {
+    setProfileOutputCap("5000");
     process.env.TUTOR_LLM_REASONING_HEADROOM = "0";
     const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("", "length"))]);
-    await expect(new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u" })).rejects.toThrow(`max_tokens=${String(DEFAULT_MAX_TOKENS)}`);
+    await expect(new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 8000 }))
+      .rejects.toThrow(/max_tokens=5000 截断.*上限 5000 已用满/);
+    expect(sent).toEqual([5000]);
+  });
+
+  it("没写预算用缺省正文预算，且余量关成 0 时按缺省硬顶请求一次", async () => {
+    process.env.TUTOR_LLM_REASONING_HEADROOM = "0";
+    const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("", "length"))]);
+    await expect(new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u" }))
+      .rejects.toThrow(`max_tokens=${String(DEFAULT_MAX_TOKENS)}`);
     expect(sent).toEqual([DEFAULT_MAX_TOKENS]);
   });
 
-  it("正文没被截断时行为一字不变：单发、不升档、不留痕", async () => {
+  it("正文没被截断时行为一字不变：单发、不带升档痕迹", async () => {
     process.env.TUTOR_LLM_REASONING_HEADROOM = "6000";
     const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("正常正文", "stop"))]);
     const done = await new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 700 });
     expect(sent).toEqual([6700]);
-    expect(done.headroomEscalated).toBeUndefined();
+    expect(done.text).toBe("正常正文");
   });
 });

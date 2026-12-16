@@ -140,7 +140,7 @@ interface LlmProtocolDefaults {
   timeoutMs: number;
   /** 生效的上下文窗口（token）：占位符直接显示这个数。 */
   contextWindow: number;
-  /** 单次输出的缺省预算（token）。 */
+  /** 缺省单次输出硬顶（token，思考与正文合计）。 */
   maxOutputTokens: number;
 }
 
@@ -167,7 +167,7 @@ export interface LlmSettings {
   timeoutMs?: string;
   /** 该模型的上下文窗口（token），空串 = 按环境变量与缺省。 */
   contextWindow?: string;
-  /** 该模型的单次输出上限（token），空串 = 不设上限。 */
+  /** 该模型的单次输出上限（token，思考与正文合计），空串 = 用缺省硬顶。 */
   maxOutputTokens?: string;
   activeTimeoutMs?: number;
   timeoutRange?: { minMs: number; maxMs: number };
