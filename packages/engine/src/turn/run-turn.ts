@@ -335,10 +335,10 @@ export async function respondWithProvider(session: TutorSession, scope: ScopeRef
   };
 }
 
-/** 架构全景工作区的一轮对话，带图结构写工具与现状快照。 */
 /** 绑定目录时列出的文件上限：再多也只给清单，正文交给 query_facts 与 read_file。 */
 const MAX_DIR_FILES = 40;
 
+/** 架构全景工作区的一轮对话，带图结构写工具与现状快照。 */
 export async function mapChat(input: { repoPath: string; analysis: RepositoryAnalysis; scopePaths?: string[]; path?: string; content: string; history?: ScopedChatTurn[]; provider: LlmProvider; search?: SearchCorpus; threadId?: string; trace?: TurnTraceContext; onProgress?: (progress: MapChatProgress) => void; signal?: AbortSignal; profile?: string; /** 图结构改动通道；给了工具就必须给 `inventory` 现状。 */ diagram?: SetDiagramToolContext; /** 静态产物的只读查询通道。 */ facts?: FactsToolContext; /** 技能清单与正文取用通道。 */ skills?: SkillsToolContext; /** 提问通道；`resume` 表示本句是回答上一回合的提问。 */ ask?: { facets: AskFacet[]; resume?: AskResume }; /** 外部 MCP 工具面。 */ external?: ExternalToolContext; /** 回合检查点通道。 */ checkpoint?: TurnCheckpointChannel; /** 每轮工具调用前的预算检查。 */ budgetGuard?: () => string | undefined }): Promise<ScopedChatResult> {
   const { analysis, path, provider } = input;
   const sections: string[] = [];
