@@ -1,5 +1,5 @@
 import { describeError } from "@codebase-tutor/platform";
-/** LLM 配置：列表、保存、删除、切换。切换前做一次最小连通性检查，失败不切换。 */
+/** LLM 配置：列表、保存、删除、切换。切换不检查连通性，能不能用由「测试连接」验。 */
 import { llmCallLog, llmProfileStore, llmProvider, llmRuntime, llmThinking } from "../../infrastructure/composition-root.js";
 
 export type ProfileFailure = "not-found" | "preflight" | "invalid" | "write-failed";
