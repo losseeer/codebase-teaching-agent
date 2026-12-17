@@ -35,23 +35,17 @@ const [liveAsk, setLiveAsk] = useState<Record<Scope, string | null>>({ map: null
 
 /** 教学域：`file:<path>` 或 `dir:<path>`。 */
 const [scopeRef, setScopeRefState] = useState<string | null>(null);
-/** 正在改绑的作用域：改绑途中不让清单回调把左栏改回去。 */
-const rebinding = useRef<string | null>(null);
 /** 换教学域 = 把当前会话改绑过去；会话本身不换，历史留着。 */
 const setScopeRef = (ref: string | null): void => {
   setScopeRefState(ref);
   const threadId = currentThreadRef.current.teaching;
   if (!ref || !threadId) return;
-  rebinding.current = ref;
   setSession((current) => (current ? { ...current, scopeRef: ref } : current));
   api.rebindThread(threadId, ref)
     .then(({ thread }) => {
       setThreads((prev) => ({ ...prev, teaching: prev.teaching.map((item) => (item.id === thread.id ? { ...item, scopeRef: thread.scopeRef } : item)) }));
     })
-    .catch(() => undefined)
-    .finally(() => {
-      if (rebinding.current === ref) rebinding.current = null;
-    });
+    .catch(() => undefined);
 };
 const scopeLabel = scopeRef
   ? (scopeRef.startsWith("dir:") ? (scopeRef.slice(4) === "." ? "仓库根目录" : scopeRef.slice(4)) : scopeRef.slice(5).split("/").pop() ?? scopeRef)
@@ -519,6 +513,9 @@ useEffect(() => {
       } else if (rememberedTeach) {
         // 会话已被删或属于别的仓库：只清记忆，不在刷新时报错
         patchMemory("teaching", { currentId: null });
+      } else if (teachList.length) {
+        // 没记住任何会话：默认打开最近一条。只在加载清单时做一次，不随状态变化重跑
+        setCurrentThread("teaching", teachList[0]!.id);
       }
     };
     void boot();
@@ -529,28 +526,9 @@ useEffect(() => {
     if (repositoryId) void refreshThreads(scope);
   }, [repositoryId, scope]);
 
-  // 清单可能滞后一拍，此时不动线程；已停在目标线程也不再回读。
-  useEffect(() => {
-    if (!repositoryId || !scopeRef) return;
-    // 代码问答回合在途时不动线程：清栏或回读都会覆盖侧栏
-    if (activeTurn.current.teaching) return;
-    const list = chatThreadsRef.current.teaching;
-    const current = currentThreadRef.current.teaching;
-    const currentThread = current ? list.find((item) => item.id === current) : undefined;
-    if (current && !currentThread) {
-      // 清单只列已发言的会话；缺席 = 还没发言
-      if (session && session.scopeRef !== scopeRef) setCurrentThread("teaching", null);
-      return;
-    }
-    if (currentThread) {
-      // 左栏刚换过文件时这里正在改绑，别把会话清掉或把左栏改回去
-      if (rebinding.current === scopeRef) return;
-      if (session && session.scopeRef && session.scopeRef !== scopeRef) setScopeRefState(session.scopeRef);
-      return;
-    }
-    const target = list.find((item) => item.scopeRef === scopeRef) ?? (unsentThread.teaching?.scopeRef === scopeRef ? unsentThread.teaching : undefined);
-    if (target) setCurrentThread("teaching", target.id);
-  }, [repositoryId, scopeRef, chatThreads.teaching, unsentThread.teaching, session?.id]);
+  // 当前会话只由用户动作改变：新建（置空）、在 ThreadBar 选一条、或 boot 时恢复记忆。
+  // 这里曾有一个按 scopeRef 自动挑会话的 effect：它把「currentThreadId 置空 = 新建」误读成
+  // 「还没选会话」，于是点「+」立刻又挑回同作用域的旧会话——新建看起来失败。
 
   const send = async (): Promise<void> => {
     const message = draftOf("teaching").trim();
