@@ -85,7 +85,7 @@ pnpm test:e2e
 | `TUTOR_OLLAMA_URL` | `http://127.0.0.1:11434` | 仅摘要走本地 Ollama 时使用 |
 | `TUTOR_LLM_TIMEOUT_MS` | `12000` | 单次请求超时 |
 | `TUTOR_CONTEXT_WINDOW_TOKENS` | `1000000` | 上下文窗口；低于 8000 按默认；改完不必重启 |
-| `TUTOR_LLM_REASONING_HEADROOM` | `6000` | 推理预算余量，加在 `max_tokens` 上；`0` 关闭 |
+| `TUTOR_LLM_REASONING_HEADROOM` | `6000` | 思考预留，从单次输出硬顶里划出；`0` 关闭 |
 | `TUTOR_THINKING_STYLES` | 空 | 能力表外模型的前缀映射（`deepseek` / `openai` / `anthropic` / `none`） |
 
 ### 3.2 摘要

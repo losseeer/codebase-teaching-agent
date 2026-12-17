@@ -217,7 +217,7 @@ add_group / remove_group / relabel / move
 
 - **协议**：仅 `openai` 与 `openai-compatible`；其他协议配了按未启用处理。
 - **超时**：`TUTOR_LLM_TIMEOUT_MS` 默认 12,000ms；长输出任务会单独提高。
-- **推理余量**：`TUTOR_LLM_REASONING_HEADROOM` 默认 6000，加在每次 `max_tokens` 上；填 0 关闭。
+- **推理余量**：`TUTOR_LLM_REASONING_HEADROOM` 默认 6000，从单次输出硬顶里划给思考；填 0 关闭。
 - **截断**：`finishReason === "length"` 时追加 `TRUNCATION_TAIL` 尾注，提示"说继续可以接着讲"。
 - **中止**：用户停止抛 `LlmAbortedError`，与 SSE 断线区分。
 - **计费**：usage 三档（未命中输入 / 命中缓存输入 / 输出）写入 call-log，供 `cost.ts` 汇总。
