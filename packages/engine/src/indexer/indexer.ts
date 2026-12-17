@@ -13,7 +13,7 @@ import { traceEngine } from "@codebase-tutor/platform";
   索引只收扩展名白名单内的文件，判定入口是 `isIngestedPath`。
   `nonGraphExtensions` 里的扩展名进索引但不进依赖图。
 */
-const nonGraphExtensions = [".rb", ".php", ".svelte", ".json", ".mod", ".md", ".yml", ".yaml"];
+const nonGraphExtensions = [".rb", ".php", ".svelte", ".json", ".mod", ".md", ".yml", ".yaml", ".html"];
 const sourceExtensions = new Set([...graphExtensions, ...nonGraphExtensions]);
 
 export { nonGraphExtensions, sourceExtensions };

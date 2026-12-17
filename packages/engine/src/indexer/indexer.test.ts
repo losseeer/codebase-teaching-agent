@@ -91,6 +91,8 @@ describe("indexRepository 的扩展名白名单构成", () => {
     expect(isIngestedPath("credentials.json")).toBe(false);
     expect(isIngestedPath("deploy/credentials.json")).toBe(false);
     expect(isIngestedPath("src/app.ts")).toBe(true);
+    // 静态页进索引但不进依赖图：归档页面、模板这类文件也能被看到
+    expect(isIngestedPath("resume_v2.html"), "html 属于表外收录").toBe(true);
     rmSync(dir, { recursive: true, force: true });
   });
 });
