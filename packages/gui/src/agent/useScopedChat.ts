@@ -484,7 +484,7 @@ useEffect(() => {
     if (currentThreadRef.current[scope] === threadId) setCurrentThread(scope, null);
   };
 
-  // 挂载/换仓库：各工作区拉清单；teaching 的当前线程由下面的教学域效应决定。
+  // 挂载/换仓库：各工作区拉清单。
   useEffect(() => {
     if (!repositoryId) {
       setChatThreads({ map: [], teaching: [], practice: [] });
