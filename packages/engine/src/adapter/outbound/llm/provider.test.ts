@@ -570,6 +570,14 @@ describe("OpenAICompatibleProvider 的单次输出硬顶与思考预留", () => 
     expect(sent).toEqual([5000]);
   });
 
+  it("缺省硬顶截断：说明调思考预留不扩大正文，并指向配置里的「单次最大输出」", async () => {
+    process.env.TUTOR_LLM_REASONING_HEADROOM = "6000";
+    const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("", "length"))]);
+    await expect(new OpenAICompatibleProvider({ ...OPTIONS, fetchImpl }).complete({ system: "s", user: "u", maxTokens: 8000 }))
+      .rejects.toThrow(/max_tokens=14000 截断.*缺省硬顶 = 正文缺省 8000 \+ 思考预留 6000.*正文可用 8000.*只增大思考份、不会扩大正文.*单次最大输出/);
+    expect(sent).toEqual([14000]);
+  });
+
   it("没写预算用缺省正文预算，且余量关成 0 时按缺省硬顶请求一次", async () => {
     process.env.TUTOR_LLM_REASONING_HEADROOM = "0";
     const { fetchImpl, sent } = scripted([() => jsonResponse(chatBody("", "length"))]);

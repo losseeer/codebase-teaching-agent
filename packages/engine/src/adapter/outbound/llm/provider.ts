@@ -201,8 +201,11 @@ export class OpenAICompatibleProvider implements LlmProvider {
   private static truncatedError(budget: OutputBudget): Error {
     const head = `LLM 补全被 max_tokens=${String(budget.maxTokens)} 截断且正文为空：推理模型的思考 token 计入这个上限。`;
     if (budget.atCap) {
-      const where = budget.explicitCap ? "配置里的「单次最大输出」" : `缺省单次输出上限（正文缺省 ${String(DEFAULT_MAX_TOKENS)} + 思考预留）`;
-      return new Error(`${head}当前上限 ${String(budget.cap)} 已用满，其中思考预留 ${String(budget.reasoningTokens)}、正文可用 ${String(budget.contentTokens)}；调大 TUTOR_LLM_REASONING_HEADROOM 不会增大上限，请调大${where}，或改用非推理模型。`);
+      if (budget.explicitCap) {
+        return new Error(`${head}当前上限 ${String(budget.cap)} 已用满（配置里的「单次最大输出」），其中思考预留 ${String(budget.reasoningTokens)}、正文可用 ${String(budget.contentTokens)}；调大 TUTOR_LLM_REASONING_HEADROOM 不会增大上限，请调大配置里的「单次最大输出」，或改用非推理模型。`);
+      }
+      // 缺省硬顶是「正文缺省 + 思考预留」之和：调 headroom 只抬高上限里的思考那份，正文恒为正文缺省
+      return new Error(`${head}当前上限 ${String(budget.cap)} 已用满：缺省硬顶 = 正文缺省 ${String(DEFAULT_MAX_TOKENS)} + 思考预留 ${String(budget.reasoningTokens)}，正文可用 ${String(budget.contentTokens)}；调大 TUTOR_LLM_REASONING_HEADROOM 只增大思考份、不会扩大正文，请在模型配置里填「单次最大输出」，或改用非推理模型。`);
     }
     return new Error(`${head}当前余量 TUTOR_LLM_REASONING_HEADROOM=${String(budget.reasoningTokens)}——必要时调大它，或改用非推理模型。`);
   }
