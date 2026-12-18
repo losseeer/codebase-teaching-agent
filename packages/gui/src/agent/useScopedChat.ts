@@ -265,7 +265,7 @@ useEffect(() => {
     return () => window.removeEventListener("online", onOnline);
   }, []);
 
-  const triageTurnFailure = (target: Scope, reason: unknown, replayStarted: boolean): void => {
+  const triageTurnFailure = (target: Scope, reason: unknown, replayStarted: boolean, message?: string): void => {
     typewriter[target].abort();
     const detail = reason instanceof Error ? reason.message : String(reason);
     if (stoppedByUser(target)) {
@@ -282,10 +282,12 @@ useEffect(() => {
     patchDebt(target, null);
     const shown = failureText("发送失败，请重试。", reason);
     setError(target, shown);
-    pushMessage(target, "agent", shown, "error");
+    pushMessage(target, "agent", shown, "warn");
+    // 原话填回输入框：输入框空着才回填，不覆盖已重新敲的字
+    if (message) setDrafts((prev) => (prev[target].trim() ? prev : { ...prev, [target]: message }));
   };
 
-  const turnSink = (target: Scope): { onDelta: (delta: string) => void; settle: (text: string, provider: string | undefined, extra?: MessageExtra) => Promise<void>; fail: (reason: unknown) => void } => {
+  const turnSink = (target: Scope, message?: string): { onDelta: (delta: string) => void; settle: (text: string, provider: string | undefined, extra?: MessageExtra) => Promise<void>; fail: (reason: unknown) => void } => {
     // replayStarted=收到过 delta，即该轮引擎已算完并落库
     let replayStarted = false;
     return {
@@ -301,7 +303,7 @@ useEffect(() => {
         knownRowCount.current[target] += 2; // 一问一答原子落库
         patchDebt(target, null);
       },
-      fail: (reason) => triageTurnFailure(target, reason, replayStarted)
+      fail: (reason) => triageTurnFailure(target, reason, replayStarted, message)
     };
   };
 
@@ -548,7 +550,7 @@ useEffect(() => {
       }
       markSending("teaching", true); setError("teaching", ""); resetProgress("teaching"); logProgress("teaching", { text: "正在准备问答上下文…" });
       turn = beginTurn("teaching");
-      sink = turnSink("teaching");
+      sink = turnSink("teaching", message);
       let active = session;
       if (!active) {
         const created = await api.createSession(repositoryId, scopeRef, settings);
@@ -607,7 +609,7 @@ useEffect(() => {
       typewriter[scope].begin();
       turn = beginTurn(scope);
       recordDebt(scope, threadId);
-      sink = turnSink(scope);
+      sink = turnSink(scope, message);
       const onScopedEvent = (event: ScopedStreamProgress): void => {
         if (event.type === "delta") sink!.onDelta(event.delta);
         else logProgress(scope, progressText(event));
