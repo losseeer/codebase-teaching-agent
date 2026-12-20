@@ -26,7 +26,7 @@ export function RailLocator({ points, scrollRef }: { points: LocatorPoint[]; scr
     const el = scrollRef.current;
     if (!el || !show) return;
     let raf = 0;
-    // 顶边越过 40px 线前的最后一条，就是"当前在读的那条提问"
+    // 顶边越过 16px 线前的最后一条，就是"当前在读的那条提问"
     const measure = (): void => {
       offsets.current = points.map((point) => {
         const node = el.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(point.id)}"]`);
