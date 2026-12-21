@@ -22,6 +22,12 @@ export interface TimelineRow {
 export interface TraceTimelineLayout {
   start: number;
   end: number;
+  /** 活跃时长：各步起止并集之和，空档不算。 */
+  activeMs: number;
+  /** 虚拟跨度：空档按上限折叠后的横轴总长（只在没有耗时的纯点状步时当总时长用）。 */
+  virtualTotal: number;
+  /** 「总时长」标签显示的毫秒数：有活跃时长用它，全是点状步（历史回放没有 ms）时退到虚拟跨度。 */
+  displayMs: number;
   rows: TimelineRow[];
 }
 
@@ -29,6 +35,8 @@ export interface TraceTimelineLayout {
 const MIN_WIDTH_PCT = 0.9;
 /** 条宽不到总跨度这个比例时不写时长文字。 */
 const TEXT_MIN_PCT = 6;
+/** 相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
+const IDLE_GAP_CAP_MS = 8_000;
 
 export function formatTraceDuration(ms?: number): string {
   if (ms === undefined || !Number.isFinite(ms)) return "";
@@ -54,12 +62,44 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
   const begin = (step: TimelineStep): number => at(step) - (step.ms ?? 0);
   const start = Math.min(...steps.map(begin));
   const end = Math.max(...steps.map(at));
-  const span = end - start;
-  if (!Number.isFinite(span) || span <= 0) return null;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+
+  // 活跃段：只算有耗时的步（起止区间并集）；历史回放的步往往只有时刻没有 ms，那时活跃段为空
+  const active: { from: number; to: number }[] = [];
+  for (const interval of steps
+    .filter((step) => (step.ms ?? 0) > 0)
+    .map((step) => ({ from: begin(step), to: at(step) }))
+    .filter((interval) => Number.isFinite(interval.from) && Number.isFinite(interval.to))
+    .sort((left, right) => left.from - right.from || left.to - right.to)) {
+    const last = active[active.length - 1];
+    if (last && interval.from <= last.to) last.to = Math.max(last.to, interval.to);
+    else active.push({ ...interval });
+  }
+  const activeMs = active.reduce((sum, segment) => sum + (segment.to - segment.from), 0);
+  const inActive = (from: number, to: number): boolean => active.some((segment) => segment.from <= from && to <= segment.to);
+
+  // 虚拟横轴：在事件时刻切段，段内落在活跃区间就按真实时长，空档封顶折叠
+  const points = [...new Set(steps.flatMap((step) => [begin(step), at(step)]))].filter(Number.isFinite).sort((left, right) => left - right);
+  if (points.length < 2) return null;
+  const virtualAt = new Map<number, number>();
+  let cursor = 0;
+  virtualAt.set(points[0]!, 0);
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1]!;
+    const point = points[index]!;
+    const gap = point - previous;
+    cursor += inActive(previous, point) ? gap : Math.min(gap, IDLE_GAP_CAP_MS);
+    virtualAt.set(point, cursor);
+  }
+  const virtualTotal = cursor;
+  if (!Number.isFinite(virtualTotal) || virtualTotal <= 0) return null;
 
   const blockOf = (step: TimelineStep): TimelineBlock => {
-    const leftPct = Math.max(0, Math.min(100, ((begin(step) - start) / span) * 100));
-    const widthPct = Math.max(MIN_WIDTH_PCT, Math.min(100 - leftPct, ((at(step) - begin(step)) / span) * 100));
+    const from = virtualAt.get(begin(step)) ?? 0;
+    const to = Math.max(from, virtualAt.get(at(step)) ?? from);
+    const widthRaw = ((to - from) / virtualTotal) * 100;
+    const widthPct = Math.max(MIN_WIDTH_PCT, Math.min(100, widthRaw));
+    const leftPct = Math.max(0, Math.min(100 - widthPct, (from / virtualTotal) * 100));
     const text = widthPct >= TEXT_MIN_PCT ? formatTraceDuration(step.ms) : "";
     return { key: traceStepKey(step), step, leftPct, widthPct, text };
   };
@@ -90,5 +130,5 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
     toolLanes[lane]!.push(blockOf(step));
   }
   toolLanes.forEach((blocks, lane) => rows.push({ kind: "tool", lane, blocks }));
-  return { start, end, rows };
+  return { start, end, activeMs, virtualTotal, displayMs: activeMs > 0 ? activeMs : virtualTotal, rows };
 }

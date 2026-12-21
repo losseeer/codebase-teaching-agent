@@ -313,7 +313,7 @@ function Timeline({ steps }: { steps: TraceStep[] }): ReactElement | null {
   if (!layout) return null;
   return (
     <div className="trace-timeline" aria-label="时间概览">
-      <div className="trace-timeline-span">总时长 {formatTraceDuration(layout.end - layout.start)}</div>
+      <div className="trace-timeline-span">总时长 {formatTraceDuration(layout.displayMs)}</div>
       {layout.rows.map((row) => (
         <div key={`${row.kind}-${row.lane}`} className={`trace-timeline-row ${row.kind}`}>
           <span className="trace-timeline-label">{row.lane === 0 ? TIMELINE_LABEL[row.kind] : ""}</span>

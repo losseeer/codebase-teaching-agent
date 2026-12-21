@@ -56,6 +56,21 @@ describe("layoutTraceTimeline", () => {
     expect(turn.blocks[0]!.leftPct).toBeLessThan(turn.blocks[1]!.leftPct);
   });
 
+  it("跨天会话：空档折叠成一截，总时长只算活跃段", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "model", seq: 1, at: at(10), ms: 10000 }),     // 0..10s
+      step({ kind: "model", seq: 2, at: at(3610), ms: 10000 })    // 3600..3610s，中间隔了一小时
+    ]);
+    expect(layout!.activeMs).toBe(20000);
+    expect(layout!.displayMs, "总时长只算活跃段，不是跨天的真实跨度").toBe(20000);
+    expect(layout!.end - layout!.start).toBe(3_610_000);
+    const model = layout!.rows.find((row) => row.kind === "model")!;
+    // 活跃 20s，空档封顶 8s：虚拟总长 28s，两块各占 10/28 ≈ 35.7%，第二块从 64.3% 开始
+    expect(model.blocks[0]!.leftPct).toBeCloseTo(0);
+    expect(model.blocks[0]!.widthPct).toBeCloseTo(35.7, 0);
+    expect(model.blocks[1]!.leftPct).toBeCloseTo(64.3, 0);
+  });
+
   it("跨度为 0 或没有步时返回 null", () => {
     expect(layoutTraceTimeline([])).toBeNull();
     expect(layoutTraceTimeline([step({ kind: "turn", seq: 1, at: at(10), ms: 0 })])).toBeNull();
