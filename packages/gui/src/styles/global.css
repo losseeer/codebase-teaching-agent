@@ -690,7 +690,34 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .trace-copy:hover { color: var(--brand-700); }
 .trace-inspect-text { margin: 0; max-height: 180px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); font-family: var(--font-mono); font-size: var(--fs-11); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .trace-inspector-foot { display: flex; justify-content: flex-end; padding-top: 2px; }
-.trace-step.selected { border-color: var(--brand-600); box-shadow: inset 0 0 0 1px var(--brand-600); }
+/* 轨迹步流水：左侧时间线 + 圆点，按类型铺极淡底色；标签做成白底彩字，工具行内容走等宽 */
+.trace-steps { display: flex; flex-direction: column; gap: 2px; position: relative; padding-left: 14px; }
+.trace-steps::before { content: ""; position: absolute; left: 4px; top: 9px; bottom: 9px; width: 1px; background: var(--border); }
+.trace-step { position: relative; border: 1px solid transparent; border-radius: 6px; background: transparent; overflow: hidden; transition: background 120ms ease; }
+.trace-step::before { content: ""; position: absolute; left: -13px; top: 50%; width: 7px; height: 7px; border-radius: 50%; transform: translateY(-50%); background: var(--border-strong); }
+.trace-step.model { background: var(--brand-050); }
+.trace-step.turn { background: var(--info-bg); }
+.trace-step.tool { background: var(--warn-bg); }
+.trace-step.model::before { background: var(--brand-600); }
+.trace-step.tool::before { background: var(--warn-ink); }
+.trace-step.turn::before { background: var(--info-ink); }
+.trace-step.error { background: var(--danger-bg); }
+.trace-step.error::before { background: var(--danger); }
+.trace-step:hover { filter: brightness(0.975); }
+.trace-step-btn { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 5px 8px; text-align: left; background: transparent; }
+.trace-step-btn:hover { background: transparent; }
+.trace-step-btn.static { cursor: default; }
+.trace-step .trace-step-status { flex: none; display: grid; place-items: center; width: 12px; height: 12px; }
+.trace-step-kind { flex: none; padding: 0 6px; border-radius: 4px; font-size: var(--fs-11); line-height: 17px; font-weight: 600; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.trace-step-kind.turn { color: var(--info-ink); }
+.trace-step-kind.model { color: var(--brand-700); }
+.trace-step-kind.tool { color: var(--warn-ink); }
+.trace-step-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--ink); }
+.trace-step.tool .trace-step-label { font-family: var(--font-mono); font-size: var(--fs-11); }
+.trace-step.turn .trace-step-label { font-weight: 600; }
+.trace-step-meta { flex: none; font-size: var(--fs-11); color: var(--ink-3); font-family: var(--font-mono); }
+.trace-chevron { flex: none; display: grid; place-items: center; color: var(--ink-3); }
+.trace-step.selected { box-shadow: inset 0 0 0 1px var(--brand-600); }
 .trace-locate-hit { animation: trace-locate-pulse 1.6s ease-out; border-radius: var(--r-md); }
 @keyframes trace-locate-pulse {
   0% { box-shadow: 0 0 0 0 var(--brand-600); background: var(--brand-050); }

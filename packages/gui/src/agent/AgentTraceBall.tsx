@@ -352,7 +352,7 @@ function TraceRow({ step, selected, onSelect }: { step: TraceStep; selected?: bo
     </>
   );
   return (
-    <div className={`trace-step${selected ? " selected" : ""}`}>
+    <div className={`trace-step ${step.kind}${step.status === "error" ? " error" : ""}${selected ? " selected" : ""}`}>
       {onSelect ? (
         <button type="button" className="trace-step-btn" aria-pressed={Boolean(selected)} onClick={onSelect}>{content}</button>
       ) : (
