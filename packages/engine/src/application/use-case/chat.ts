@@ -220,6 +220,6 @@ export async function runPracticeChat(repositoryId: string, turn: PracticeTurn, 
   for (const read of dedupeFileReads(result.fileReads ?? [])) journal.append("file_read", fileReadAuditPayload(read), turn.threadId);
   // 练习答疑不写 loop_round；技能与文件读取分别记在 skill_read / file_read
   journal.append("turn_context", { scene: "practice_chat", conversation_folded: result.conversation.foldedMessages, conversation_recalled: result.conversation.recalledMessages }, turn.threadId);
-  journal.append("turn_text", turnTextPayload("practice_chat", turn.question, result.reply), turn.threadId);
+  journal.append("turn_text", turnTextPayload("practice_chat", turn.question, result.reply, result.modelMs), turn.threadId);
   return { reply: result.reply, provider: result.provider };
 }

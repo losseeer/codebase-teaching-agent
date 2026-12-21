@@ -47,3 +47,15 @@ describe("中断轮轨迹", () => {
     expect(buildTraceHistory([aborted("t1")], "repo_1", 20).runs).toHaveLength(1);
   });
 });
+
+describe("轨迹步的耗时（时间轴宽度）", () => {
+  it("从 journal 读回工具与模型步的 ms", () => {
+    const turn = event("e-turn", "turn_text", { scene: "teach", question: "问", answer: "答", ms: 2400 }, "trace-1");
+    const read = event("e-read", "file_read", { path: "a.ts", lines: 10, truncated: false, denied: false, masked: 0, ms: 35, occurred_at: "2026-11-15T12:00:01.000Z" }, "trace-1");
+    const [run] = buildTraceHistory([read, turn], "repo_1", 20).runs;
+    const model = run!.steps.find((step) => step.kind === "model")!;
+    const tool = run!.steps.find((step) => step.kind === "tool" && step.tool === "read_file")!;
+    expect(model.ms).toBe(2400);
+    expect(tool.ms).toBe(35);
+  });
+});

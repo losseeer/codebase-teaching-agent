@@ -71,17 +71,20 @@ function toolStep(event: JournalEvent): HistoryStep | undefined {
       const parts = [denied ? "拒绝读取" : error || "已读取"];
       if (p.truncated === true) parts.push("截断");
       if (masked > 0) parts.push("已隐去敏感内容");
-      return { kind: "tool", status: denied || error ? "error" : "ok", stepId: event.id, tool: "read_file", label: `读取 ${text(path, 120)}`.trim(), detail: parts.join(" · ") };
+      const ms = num(p.ms);
+      return { kind: "tool", status: denied || error ? "error" : "ok", stepId: event.id, tool: "read_file", label: `读取 ${text(path, 120)}`.trim(), detail: parts.join(" · "), ...(ms !== undefined ? { ms } : {}) };
     }
     case "code_search": {
       const query = clip(text(p.query, 200), 120);
       const top = text(p.top_paths, 160);
-      return { kind: "tool", status: "ok", stepId: event.id, tool: "search_code", label: `检索 ${query}`.trim(), detail: top || (num(p.hits) ? "有命中" : "无命中") };
+      const ms = num(p.ms);
+      return { kind: "tool", status: "ok", stepId: event.id, tool: "search_code", label: `检索 ${query}`.trim(), detail: top || (num(p.hits) ? "有命中" : "无命中"), ...(ms !== undefined ? { ms } : {}) };
     }
     case "skill_read": {
       const skill = clip(text(p.skill, 120), 120);
       const found = p.found === true;
-      return { kind: "tool", status: found ? "ok" : "error", stepId: event.id, tool: "read_skill", label: `加载技能 ${skill}`.trim(), detail: found ? "已加载" : "未找到" };
+      const ms = num(p.ms);
+      return { kind: "tool", status: found ? "ok" : "error", stepId: event.id, tool: "read_skill", label: `加载技能 ${skill}`.trim(), detail: found ? "已加载" : "未找到", ...(ms !== undefined ? { ms } : {}) };
     }
     case "mcp_call": {
       const server = text(p.server, 40);
@@ -146,8 +149,9 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
   const question = clip(text(turnText?.payload.question, 2_000), 400);
   const answer = text(turnText?.payload.answer, TURN_TEXT_LIMIT);
   // 对话回合只有最终答复；出题按每次模型调用各回放一条，中间回合也看得到
+  const turnMs = num(turnText?.payload.ms);
   const replayed: { reply?: string; detail?: string; finishReason?: string; ms?: number; at: string; stepId?: string; stage?: ExerciseSegment }[] = answer
-    ? [{ reply: `${answer}${turnText?.payload.answer_truncated === true ? "…" : ""}`, at: turnText?.at ?? ordered[0].at }]
+    ? [{ reply: `${answer}${turnText?.payload.answer_truncated === true ? "…" : ""}`, at: turnText?.at ?? ordered[0].at, ...(turnMs !== undefined ? { ms: turnMs } : {}) }]
     : ordered
         .filter((event) => event.type === "exercise_model_reply")
         .map((event) => {

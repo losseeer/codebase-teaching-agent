@@ -67,7 +67,7 @@ export interface ScopedChatResult {
   stoppedBy?: TurnStopReason;
   /** 本回合的外部工具调用记录，含失败。 */
   mcpCalls?: McpCallAudit[];
-  skillReads?: { skill: string; chars: number; found: boolean }[];
+  skillReads?: { skill: string; chars: number; found: boolean; ms?: number }[];
   asked?: AskUserAudit;
   askRefused?: string;
   /** 本回合被中断时的结论，无成品。 */
@@ -76,6 +76,8 @@ export interface ScopedChatResult {
   askClaimed?: AskClaimAudit;
   /** 本回合历史折叠与找回的条数。 */
   conversation: { foldedMessages: number; recalledMessages: number };
+  /** 最后一发模型调用的耗时（毫秒）。 */
+  modelMs?: number;
 }
 
 function clip(text: string, limit: number): string {
@@ -93,12 +95,14 @@ export interface TutorReply {
   toolRounds?: number;
   /** 外部工具调用记录，含失败。 */
   mcpCalls?: McpCallAudit[];
-  skillReads?: { skill: string; chars: number; found: boolean }[];
+  skillReads?: { skill: string; chars: number; found: boolean; ms?: number }[];
   /** 历史折叠与找回的条数。 */
   conversation: { foldedMessages: number; recalledMessages: number };
   /** 从第几轮检查点续跑。 */
   resumedFromRound?: number;
   stoppedBy?: TurnStopReason;
+  /** 最后一发模型调用的耗时（毫秒）。 */
+  modelMs?: number;
 }
 
 export interface RespondOptions {
@@ -174,6 +178,8 @@ export interface RunTurnResult {
   skillReads: { skill: string; chars: number; found: boolean }[];
   resumedFromRound?: number;
   stoppedBy?: TurnStopReason;
+  /** 最后一发模型调用的耗时（毫秒）。 */
+  modelMs?: number;
   /** 本回合以向用户提问收尾。 */
   asked?: AskUserAudit;
   askRefused?: string;
@@ -249,6 +255,7 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
         codeSearches: result.codeSearches,
         mcpCalls: result.mcpCalls,
         skillReads: result.skillReads,
+        ...(result.modelMs === undefined ? {} : { modelMs: result.modelMs }),
         ...(result.resumedFromRound === undefined ? {} : { resumedFromRound: result.resumedFromRound }),
         ...(result.stoppedBy === undefined ? {} : { stoppedBy: result.stoppedBy }),
         ...(result.asked === undefined ? {} : { asked: result.asked }),
@@ -269,7 +276,7 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
       throw error;
     }
     emit({ kind: "model", status: "ok", stepId, label: "模型回复", round: 1, model: input.provider.modelVersion, ms: Date.now() - modelStartedAt, ...(completion.text ? { reply: completion.text } : {}), ...(completion.usage ? { inputTokens: completion.usage.inputTokens, outputTokens: completion.usage.outputTokens } : {}), ...(completion.finishReason ? { finishReason: completion.finishReason } : {}) });
-    return finish({ completion, ...(completion.usage ? { usage: completion.usage } : {}), rounds: 0, fileReads: [], codeSearches: [], mcpCalls: [], skillReads: [] });
+    return finish({ completion, ...(completion.usage ? { usage: completion.usage } : {}), rounds: 0, fileReads: [], codeSearches: [], mcpCalls: [], skillReads: [], modelMs: Date.now() - modelStartedAt });
   } catch (error) {
     emit({ kind: "turn", status: input.signal?.aborted ? "aborted" : "error", label: input.signal?.aborted ? "已停止" : "回合失败", detail: error instanceof Error ? error.message : "未知错误", ms: Date.now() - startedAt });
     throw error;
@@ -331,6 +338,7 @@ export async function respondWithProvider(session: TutorSession, scope: ScopeRef
     ...(outcome.codeSearches.length ? { codeSearches: outcome.codeSearches } : {}),
     ...(outcome.mcpCalls.length ? { mcpCalls: outcome.mcpCalls } : {}),
     ...(outcome.skillReads.length ? { skillReads: outcome.skillReads } : {}),
+    ...(outcome.modelMs === undefined ? {} : { modelMs: outcome.modelMs }),
     toolRounds: outcome.rounds
   };
 }
@@ -414,6 +422,7 @@ export async function mapChat(input: { repoPath: string; analysis: RepositoryAna
     ...(result.codeSearches.length ? { codeSearches: result.codeSearches } : {}),
     ...(result.mcpCalls.length ? { mcpCalls: result.mcpCalls } : {}),
     ...(result.skillReads.length ? { skillReads: result.skillReads } : {}),
+    ...(result.modelMs === undefined ? {} : { modelMs: result.modelMs }),
     ...(result.resumedFromRound === undefined ? {} : { resumedFromRound: result.resumedFromRound }),
     ...(result.stoppedBy === undefined ? {} : { stoppedBy: result.stoppedBy }),
     ...(result.asked === undefined ? {} : { asked: result.asked }),
@@ -444,6 +453,7 @@ export async function practiceChat(input: { repoPath: string; exercise: Exercise
     usage: result.usage,
     toolRounds: result.rounds,
     ...(result.skillReads.length ? { skillReads: result.skillReads } : {}),
+    ...(result.modelMs === undefined ? {} : { modelMs: result.modelMs }),
     conversation: { foldedMessages: conversation.foldedMessages, recalledMessages: conversation.recalledMessages }
   };
 }

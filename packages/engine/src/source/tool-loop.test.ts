@@ -118,8 +118,10 @@ describe("completeWithReadTool", () => {
       { text: "答完了。", usage: { inputTokens: 30, outputTokens: 5 }, finishReason: "stop" }
     ]);
     const steps: ToolTraceStep[] = [];
-    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, onTrace: (step) => steps.push(step) });
+    const run = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, onTrace: (step) => steps.push(step) });
     expect(steps.filter((step) => step.kind === "model").map((step) => step.status)).toEqual(["start", "ok", "start", "ok"]);
+    expect(run.fileReads[0]?.ms, "工具审计也带耗时：历史回放靠它画步宽").toEqual(expect.any(Number));
+    expect(run.modelMs, "最后一发模型调用的耗时进结果：turn_text 靠它带回放").toEqual(expect.any(Number));
     const tool = steps.filter((step) => step.kind === "tool");
     expect(tool.map((step) => step.status)).toEqual(["start", "ok"]);
     expect(tool.map((step) => step.stepId)).toEqual(["c1", "c1"]);
@@ -333,7 +335,7 @@ describe("completeWithReadTool 的 search_code 集成", () => {
     const searchResult = calls[1].messages?.find((message) => message.role === "tool");
     expect(searchResult?.content).toContain('search_code "read"');
     expect(searchResult?.content).toContain("read-file.ts");
-    expect(result.codeSearches).toEqual([{ query: "read", hits: 1, topPaths: ["read-file.ts"], occurredAt: expect.any(String) }]);
+    expect(result.codeSearches).toEqual([{ query: "read", hits: 1, topPaths: ["read-file.ts"], occurredAt: expect.any(String), ms: expect.any(Number) }]);
     expect(result.fileReads).toHaveLength(1);
     expect(result.completion.text).toBe("先搜后读的回答。");
   });
@@ -380,10 +382,10 @@ describe("外部能力面（技能与 MCP），默认关闭", () => {
       repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2,
       skills: { brief: "可用技能：\n- empty-skill：一份还没写正文的技能。", bodyOf: (name) => (name === "empty-skill" ? "" : undefined) }
     });
-    expect(blank.skillReads).toEqual([{ skill: "empty-skill", chars: 0, found: true, occurredAt: expect.any(String) }]);
+    expect(blank.skillReads).toEqual([{ skill: "empty-skill", chars: 0, found: true, occurredAt: expect.any(String), ms: expect.any(Number) }]);
     expect(result.skillReads).toEqual([
-      { skill: "tutor-cost-audit", chars: "第一步：看 llm.log。".length, found: true, occurredAt: expect.any(String) },
-      { skill: "不存在的技能", chars: 0, found: false, occurredAt: expect.any(String) }
+      { skill: "tutor-cost-audit", chars: "第一步：看 llm.log。".length, found: true, occurredAt: expect.any(String), ms: expect.any(Number) },
+      { skill: "不存在的技能", chars: 0, found: false, occurredAt: expect.any(String), ms: expect.any(Number) }
     ]);
   });
 
@@ -787,7 +789,7 @@ describe("技能面与文件面的开关（出题、答疑与问答共用一条�
     expect((calls[0].tools ?? []).map((tool) => tool.name)).toEqual(["read_skill"]);
     expect(calls[1].messages?.some((message) => message.role === "tool" && message.content.includes("先判考点"))).toBe(true);
     expect(result.completion.text).toBe("按做法出的题。");
-    expect(result.skillReads).toEqual([{ skill: "demo", chars: 15, found: true, occurredAt: expect.any(String) }]);
+    expect(result.skillReads).toEqual([{ skill: "demo", chars: 15, found: true, occurredAt: expect.any(String), ms: expect.any(Number) }]);
   });
 
   it("给了仓根就有文件面，读过的文件逐条留记录", async () => {

@@ -118,6 +118,8 @@ export interface ReadToolLoopResult {
   interrupted?: TurnInterrupt;
   /** 对上一回合提问的认领结局。 */
   askClaimed?: AskClaimAudit;
+  /** 最后一发模型调用的耗时（毫秒）；回合日志的 turn_text 靠它带回放轨迹。 */
+  modelMs?: number;
 }
 
 export type TurnStopReason = "budget" | "rounds";
@@ -228,15 +230,16 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
     }
     return undefined;
   };
-  const collect = (outcome: ToolOutcome): void => {
-    // 带真实发生时刻，审计行可能整个流程结束才落盘
+  const collect = (outcome: ToolOutcome, ms?: number): void => {
+    // 带真实发生时刻，审计行可能整个流程结束才落盘；同一次调用的耗时补进各条审计记录
     const occurredAt = new Date().toISOString();
+    const spend = ms === undefined ? {} : { ms };
     for (const read of outcome.audits?.fileReads ?? []) {
-      fileReads.push({ ...read, occurredAt: read.occurredAt ?? occurredAt });
+      fileReads.push({ ...read, occurredAt: read.occurredAt ?? occurredAt, ...(read.ms === undefined ? spend : {}) });
       if (!read.denied) succeededReads += 1;
     }
-    for (const search of outcome.audits?.codeSearches ?? []) codeSearches.push({ ...search, occurredAt: search.occurredAt ?? occurredAt });
-    for (const skill of outcome.audits?.skillReads ?? []) skillReads.push({ ...skill, occurredAt: skill.occurredAt ?? occurredAt });
+    for (const search of outcome.audits?.codeSearches ?? []) codeSearches.push({ ...search, occurredAt: search.occurredAt ?? occurredAt, ...(search.ms === undefined ? spend : {}) });
+    for (const skill of outcome.audits?.skillReads ?? []) skillReads.push({ ...skill, occurredAt: skill.occurredAt ?? occurredAt, ...(skill.ms === undefined ? spend : {}) });
     for (const call of outcome.audits?.mcpCalls ?? []) {
       mcpCalls.push({ ...call, occurredAt: call.occurredAt ?? occurredAt });
       externalCalls += 1;
@@ -247,6 +250,8 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
   let stoppedBy: TurnStopReason | undefined;
   let completion: LlmCompletion;
   let modelCalls = 0;
+  /** 最后一发模型调用的耗时：历史回放的「模型回复」步靠它画宽度。 */
+  let lastModelMs: number | undefined;
   const askModel = async (args: LlmCompletionInput, label: string): Promise<LlmCompletion> => {
     const stepId = `m${++modelCalls}`;
     const round = rounds + 1;
@@ -258,6 +263,7 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
         ? { ...args, toolChoice: "required" }
         : args;
       const result = await provider.complete(effectiveArgs);
+      lastModelMs = Date.now() - startedAt;
       const calls = result.toolCalls ?? [];
       input.onTrace?.({
         kind: "model", status: "ok", stepId, label: result.text ? "模型回复" : calls.length ? "调用工具" : "模型回复", round, model: provider.modelVersion,
@@ -351,8 +357,9 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
         continue;
       }
       seenCalls.set(key, rounds);
+      const invokeStartedAt = Date.now();
       const { outcome } = await invoker.invoke(call, context, { round: rounds, ...(input.onTrace ? { onTrace: input.onTrace } : {}) }, guard);
-      collect(outcome);
+      collect(outcome, Date.now() - invokeStartedAt);
       if (outcome.askRefused) askRefused = outcome.askRefused;
       if (outcome.stop?.reason === "await_user") {
         asked = { ...outcome.stop.asked, toolCallId: call.id };
@@ -391,7 +398,7 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
     input.checkpoint?.clear();
   }
   if (asked) completion = { ...completion, text: askBody(asked) };
-  return { completion, usage, rounds, fileReads, codeSearches, skillReads, mcpCalls, ...(resumedFromRound === undefined ? {} : { resumedFromRound }), ...(stoppedBy === undefined ? {} : { stoppedBy }), ...(asked === undefined ? {} : { asked }), ...(askRefused === undefined ? {} : { askRefused }), ...(interrupted === undefined ? {} : { interrupted }), ...(askClaimed === undefined ? {} : { askClaimed }) };
+  return { completion, usage, rounds, fileReads, codeSearches, skillReads, mcpCalls, ...(lastModelMs === undefined ? {} : { modelMs: lastModelMs }), ...(resumedFromRound === undefined ? {} : { resumedFromRound }), ...(stoppedBy === undefined ? {} : { stoppedBy }), ...(asked === undefined ? {} : { asked }), ...(askRefused === undefined ? {} : { askRefused }), ...(interrupted === undefined ? {} : { interrupted }), ...(askClaimed === undefined ? {} : { askClaimed }) };
   } catch (error) {
     attachToolLoopAudits(error, audits());
     if (isLlmAborted(error)) {

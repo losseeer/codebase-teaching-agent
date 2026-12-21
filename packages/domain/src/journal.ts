@@ -120,7 +120,7 @@ export interface JournalEvent {
 export const TURN_TEXT_LIMIT = 2_000;
 
 /** question/answer 双边原文各截 TURN_TEXT_LIMIT，截断留痕（`*_truncated`）。 */
-export function turnTextPayload(scene: "teach" | "map_chat" | "practice_chat", question: string, answer: string): Record<string, string | number | boolean> {
+export function turnTextPayload(scene: "teach" | "map_chat" | "practice_chat", question: string, answer: string, ms?: number): Record<string, string | number | boolean> {
   const q = question.slice(0, TURN_TEXT_LIMIT);
   const a = answer.slice(0, TURN_TEXT_LIMIT);
   return {
@@ -128,6 +128,8 @@ export function turnTextPayload(scene: "teach" | "map_chat" | "practice_chat", q
     question: q,
     question_truncated: question.length > q.length,
     answer: a,
-    answer_truncated: answer.length > a.length
+    answer_truncated: answer.length > a.length,
+    // 产出这条回复的那次模型调用耗时：轨迹回放靠它把历史模型步画成与实时一致的宽度
+    ...(ms !== undefined ? { ms } : {})
   };
 }

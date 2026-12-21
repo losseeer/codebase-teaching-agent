@@ -208,7 +208,7 @@ export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmP
   ], { settings: outcome.session.settings });
   // 端点回报 usage 时才记 token_usage
   if (outcome.usage) journal.append("token_usage", { input_tokens: outcome.usage.inputTokens, output_tokens: outcome.usage.outputTokens, cache_hit_tokens: outcome.usage.promptCacheHitTokens ?? null, provider: outcome.provider, scene: "teach" }, session.id);
-  journal.append("turn_text", turnTextPayload("teach", question, outcome.assistant.content), session.id);
+  journal.append("turn_text", turnTextPayload("teach", question, outcome.assistant.content, outcome.modelMs), session.id);
   // 画像主要由 agent 维护：回合落库后异步提炼一条长期记忆，失败不影响本轮回放
   void profileMemory.rememberProfileMemory({ question, answer: outcome.assistant.content, provider });
   for (const read of dedupeFileReads(outcome.fileReads ?? [])) {

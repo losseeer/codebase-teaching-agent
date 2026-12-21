@@ -160,11 +160,13 @@ export interface SkillReadRecord {
   found: boolean;
   /** 实际取技能的时刻；journal 晚写时据此还原轨迹顺序。 */
   occurredAt?: string;
+  /** 这次调用的耗时（毫秒）；轨迹回放用它画步宽。 */
+  ms?: number;
 }
 
 /** `skill_read` 一行的形状。 */
 export function skillReadAuditPayload(read: SkillReadRecord): Record<string, string | number | boolean> {
-  return { skill: read.skill, chars: read.chars, found: read.found, ...(read.occurredAt ? { occurred_at: read.occurredAt } : {}) };
+  return { skill: read.skill, chars: read.chars, found: read.found, ...(read.occurredAt ? { occurred_at: read.occurredAt } : {}), ...(read.ms !== undefined ? { ms: read.ms } : {}) };
 }
 
 export interface ToolOutcome {

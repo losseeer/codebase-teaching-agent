@@ -107,7 +107,7 @@ export function finishMapChatTurn(repository: ImportedRepository, provider: LlmP
     ...(result.stoppedBy === undefined ? {} : { stopped_by: result.stoppedBy })
   }, threadId);
   journal.append("turn_context", { scene: "map_chat", conversation_folded: result.conversation.foldedMessages, conversation_recalled: result.conversation.recalledMessages }, threadId);
-  if (!interrupted) journal.append("turn_text", turnTextPayload("map_chat", question, result.reply), threadId);
+  if (!interrupted) journal.append("turn_text", turnTextPayload("map_chat", question, result.reply, result.modelMs), threadId);
 }
 
 /** `turn_asked` 的一份形状；只许加 outcome 取值，不许各调用点自拼字段。 */
