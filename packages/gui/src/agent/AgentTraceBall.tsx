@@ -164,6 +164,21 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
   const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort((a, b) => a.at.localeCompare(b.at));
   const sessionSteps = shownChat.flatMap(stepsOfRun);
   const roundOf = new Map(chatRuns.map((run, index) => [run.runId, index + 1]));
+  // 时间轴上的胶囊只带 step，反查它属于哪一轮；点一下 = 选中并滚到对应步骤行
+  const runOfStep = new Map<TraceStep, TraceRun>();
+  for (const run of shownChat) for (const step of run.steps) runOfStep.set(step, run);
+  const attr = (value: string): string => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const jump = (run: TraceRun, step: TraceStep): void => {
+    const key = traceStepKey(step);
+    setSelected({ runId: run.runId, key });
+    window.setTimeout(() => {
+      const row = bodyRef.current?.querySelector<HTMLElement>(`[data-run-id="${attr(run.runId)}"][data-step-key="${attr(key)}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      row.classList.add("trace-locate-hit");
+      window.setTimeout(() => row.classList.remove("trace-locate-hit"), 1400);
+    }, 60);
+  };
   const waitingForSession = scope !== "practice" && !threadId;
   /** 打开时落到最新回合：轨迹异步到达，首次有内容才滚；之后不抢用户的手动滚动。 */
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -246,7 +261,7 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
                     ) : null}
                     {shownChat.length ? (
                       <>
-                        <Timeline steps={sessionSteps} />
+                        <Timeline steps={sessionSteps} onBlock={(step) => { const run = runOfStep.get(step); if (run) jump(run, step); }} />
                         <div className="trace-steps">
                           {shownChat.map((run) => (
                             <Fragment key={run.runId}>
@@ -261,6 +276,7 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
                                 return (
                                   <TraceRow
                                     key={key}
+                                    runId={run.runId}
                                     step={step}
                                     selected={selected?.runId === run.runId && selected.key === key}
                                     onSelect={() => pick(run, step)}
@@ -307,8 +323,8 @@ function kindLabel(kind: TraceStep["kind"]): string {
   return kind === "turn" ? "用户" : kind === "model" ? "模型" : "工具";
 }
 
-/** 步级时间轴：每步一条按真实起止摆位的胶囊；并行工具各占一条泳道，够宽的条内写时长。 */
-function Timeline({ steps }: { steps: TraceStep[] }): ReactElement | null {
+/** 步级时间轴：每步一条按真实起止摆位的胶囊；并行工具各占一条泳道，够宽的条内写时长；给 onBlock 时条可点（跳到那一步）。 */
+function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock?: (step: TraceStep) => void }): ReactElement | null {
   const layout = useMemo(() => layoutTraceTimeline(steps), [steps]);
   if (!layout) return null;
   return (
@@ -318,16 +334,17 @@ function Timeline({ steps }: { steps: TraceStep[] }): ReactElement | null {
         <div key={`${row.kind}-${row.lane}`} className={`trace-timeline-row ${row.kind}`}>
           <span className="trace-timeline-label">{row.lane === 0 ? TIMELINE_LABEL[row.kind] : ""}</span>
           <span className="trace-timeline-track">
-            {row.blocks.map((block) => (
-              <span
-                key={block.key}
-                className={`trace-timeline-block ${row.kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`}
-                style={{ left: `${block.leftPct}%`, width: `${block.widthPct}%` }}
-                title={`${TIMELINE_LABEL[row.kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`}
-              >
-                {block.text ? <span className="trace-timeline-text">{block.text}</span> : null}
-              </span>
-            ))}
+            {row.blocks.map((block) => {
+              const hint = `${TIMELINE_LABEL[row.kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
+              const className = `trace-timeline-block ${row.kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
+              const style = { left: `${block.leftPct}%`, width: `${block.widthPct}%` };
+              const inner = block.text ? <span className="trace-timeline-text">{block.text}</span> : null;
+              return onBlock ? (
+                <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)}>{inner}</button>
+              ) : (
+                <span key={block.key} className={className} style={style} title={hint}>{inner}</span>
+              );
+            })}
           </span>
         </div>
       ))}
@@ -345,11 +362,11 @@ function RunView({ run, compact = false, selectedKey, onSelect }: { run: TraceRu
         <span className="trace-run-status">{STATUS_LABEL[run.status]}</span>
       </div>
       {!compact && run.historical ? <p className="field-note">历史记录按 journal 汇总。</p> : null}
-      <Timeline steps={steps} />
+      <Timeline steps={steps} onBlock={onSelect ? (step) => onSelect(run, step) : undefined} />
       <div className="trace-steps">
         {steps.map((step) => {
           const key = traceStepKey(step);
-          return <TraceRow key={key} step={step} selected={selectedKey === key} onSelect={onSelect ? () => onSelect(run, step) : undefined} />;
+          return <TraceRow key={key} runId={run.runId} step={step} selected={selectedKey === key} onSelect={onSelect ? () => onSelect(run, step) : undefined} />;
         })}
       </div>
     </>
@@ -385,7 +402,7 @@ function replyPreview(reply: string): string {
   return line.length > 60 ? `${line.slice(0, 60)}…` : line;
 }
 
-function TraceRow({ step, selected, onSelect }: { step: TraceStep; selected?: boolean; onSelect?: () => void }): ReactElement {
+function TraceRow({ step, runId, selected, onSelect }: { step: TraceStep; runId?: string; selected?: boolean; onSelect?: () => void }): ReactElement {
   const reply = step.reply?.trim() ? step.reply : undefined;
   const attempt = step.kind === "model" && step.status === "ok" && reply && (step.detail === "首轮出题" || step.detail === "修复重出") ? step.detail : "";
   // 分段产出的帧带段名前缀（prompt-m1 / code-1 / tests-1）：标出「正在拟题面 / 正在写实现 / 正在写测试」，
@@ -403,7 +420,7 @@ function TraceRow({ step, selected, onSelect }: { step: TraceStep; selected?: bo
     </>
   );
   return (
-    <div className={`trace-step ${step.kind}${step.status === "error" ? " error" : ""}${selected ? " selected" : ""}`}>
+    <div className={`trace-step ${step.kind}${step.status === "error" ? " error" : ""}${selected ? " selected" : ""}`} data-step-key={traceStepKey(step)} data-run-id={runId}>
       {onSelect ? (
         <button type="button" className="trace-step-btn" aria-pressed={Boolean(selected)} onClick={onSelect}>{content}</button>
       ) : (
