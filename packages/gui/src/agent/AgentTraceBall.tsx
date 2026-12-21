@@ -452,7 +452,7 @@ function TraceInspector({ run, step, canLocate, onLocate, onClose }: { run: Trac
   const meta: [string, string][] = [
     ["状态", step.status === "start" ? "进行中" : step.status === "ok" ? "完成" : step.status === "error" ? "失败" : step.status === "aborted" ? "中止" : "受限"],
     ...(step.ms === undefined ? [] : [["耗时", formatTraceDuration(step.ms)] as [string, string]]),
-    ...(step.round === undefined ? [] : [["轮次", `第 ${step.round} 轮`] as [string, string]]),
+    ...(step.round === undefined ? [] : [["轮次", `第 ${step.round} ${step.kind === "model" ? "次" : "轮"}`] as [string, string]]),
     ...(step.inputTokens === undefined ? [] : [["输入", `${step.inputTokens} tok`] as [string, string]]),
     ...(step.outputTokens === undefined ? [] : [["输出", `${step.outputTokens} tok`] as [string, string]]),
     ...(speed === undefined ? [] : [["速度", `${speed} tok/s`] as [string, string]]),
