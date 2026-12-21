@@ -65,10 +65,11 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
   };
 
   const rows: TimelineRow[] = [];
-  const turn = steps.find((step) => step.kind === "turn");
-  if (turn) rows.push({ kind: "turn", lane: 0, blocks: [{ key: traceStepKey(turn), step: turn, leftPct: 0, widthPct: 100, text: "" }] });
+  // 回合步在「输入」轨上各画一小段：一整段的宽度只标出这次输入发生的时刻，不拉满整行（多轮时也不会互相盖住）
+  const turns = steps.filter((step) => step.kind === "turn").sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  if (turns.length) rows.push({ kind: "turn", lane: 0, blocks: turns.map(blockOf) });
 
-  const byBegin = (left: TimelineStep, right: TimelineStep): number => begin(left) - begin(right) || at(left) - at(right);
+  const byBegin = (left: TimelineStep, right: TimelineStep): number => at(left) - at(right);
   const models = steps.filter((step) => step.kind === "model").sort(byBegin);
   if (models.length) rows.push({ kind: "model", lane: 0, blocks: models.map(blockOf) });
 

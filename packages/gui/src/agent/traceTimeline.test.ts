@@ -44,6 +44,18 @@ describe("layoutTraceTimeline", () => {
     expect(blocks[1]!.widthPct).toBeCloseTo(0.9);
   });
 
+  it("回合步在输入轨上各画一小段（多轮不拉满整行、不互相盖住）", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "turn", seq: 1, at: at(10), ms: undefined }),
+      step({ kind: "model", seq: 2, at: at(15), ms: 1000 }),
+      step({ kind: "turn", seq: 3, at: at(30), ms: undefined })
+    ]);
+    const turn = layout!.rows.find((row) => row.kind === "turn")!;
+    expect(turn.blocks).toHaveLength(2);
+    expect(turn.blocks.every((block) => block.widthPct < 5)).toBe(true);
+    expect(turn.blocks[0]!.leftPct).toBeLessThan(turn.blocks[1]!.leftPct);
+  });
+
   it("跨度为 0 或没有步时返回 null", () => {
     expect(layoutTraceTimeline([])).toBeNull();
     expect(layoutTraceTimeline([step({ kind: "turn", seq: 1, at: at(10), ms: 0 })])).toBeNull();
