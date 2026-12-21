@@ -22,6 +22,8 @@ export interface ChatMessageRow {
   content: string;
   created_at: string;
   error: string | null;
+  /** 产出这条消息的那次运行（轨迹 runId）；旧消息为空。 */
+  run_id?: string | null;
 }
 
 /** `chat_session` / `chat_message` 的语句层；读侧一律带 `deleted_at IS NULL`。 */
@@ -75,9 +77,9 @@ export class ChatRepository {
     return result.changes;
   }
 
-  insertMessage(message: { id: string; sessionId: string; role: string; content: string; createdAt: string; error: string | null }): void {
-    this.db.prepare("INSERT INTO chat_message(id, session_id, role, content, created_at, error) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(message.id, message.sessionId, message.role, message.content, message.createdAt, message.error);
+  insertMessage(message: { id: string; sessionId: string; role: string; content: string; createdAt: string; error: string | null; runId?: string | null }): void {
+    this.db.prepare("INSERT INTO chat_message(id, session_id, role, content, created_at, error, run_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(message.id, message.sessionId, message.role, message.content, message.createdAt, message.error, message.runId ?? null);
   }
 
   /** 单条消息连同 rowid；已软删的当作不存在。 */
@@ -103,7 +105,7 @@ export class ChatRepository {
 
   /** 会话正文按时间正序返回；会话已删时为空；给了 `limit` 则取最近 `limit` 条。 */
   messages(sessionId: string, limit?: number): ChatMessageRow[] {
-    const base = `SELECT m.id, m.session_id, m.role, m.content, m.created_at, m.error
+    const base = `SELECT m.id, m.session_id, m.role, m.content, m.created_at, m.error, m.run_id
       FROM chat_message m JOIN chat_session s ON s.id = m.session_id
       WHERE m.session_id = ? AND s.deleted_at IS NULL AND m.deleted_at IS NULL`;
     if (!limit) {

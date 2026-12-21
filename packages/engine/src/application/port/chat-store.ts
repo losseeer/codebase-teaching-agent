@@ -12,6 +12,8 @@ export interface NewMessage {
   role: "user" | "assistant";
   content: string;
   error?: string;
+  /** 产出这一轮的那次运行（轨迹 runId）：点轨迹时据此定位到对话消息。 */
+  runId?: string;
 }
 
 /** 教学线程的状态快照；历史行里的多余键读侧忽略。 */

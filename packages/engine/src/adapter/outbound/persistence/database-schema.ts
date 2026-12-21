@@ -64,6 +64,7 @@ export const DATABASE_SCHEMA_SQL = `
         content TEXT NOT NULL,
         created_at TEXT NOT NULL,
         error TEXT,
+        run_id TEXT,
         deleted_at TEXT
       );
       -- 静态产物层：控制流、数据流、类型关系、注册与配置索引，一文件一行。

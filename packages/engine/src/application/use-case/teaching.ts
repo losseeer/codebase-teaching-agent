@@ -1,3 +1,4 @@
+import { currentTraceId } from "@codebase-tutor/platform";
 import { threadTitleFromQuestion } from "@codebase-tutor/contract";
 import type { FadedState, TutorMessage, TutorSettings, TutorSession } from "@codebase-tutor/domain";
 import { defaultTutorSettings, policyFor, validateSettings } from "@codebase-tutor/domain";
@@ -200,9 +201,10 @@ export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmP
     question,
     answer: outcome.assistant.content,
   }).answer;
+  const runId = currentTraceId() ?? undefined;
   persistTeachingTurn(repository.chatStore, repository.index.repositoryId, scope.ref, scopeTitle(scope), outcome.session.id, [
-    { role: "user", content: question },
-    { role: "assistant", content: outcome.assistant.content }
+    { role: "user", content: question, ...(runId ? { runId } : {}) },
+    { role: "assistant", content: outcome.assistant.content, ...(runId ? { runId } : {}) }
   ], { settings: outcome.session.settings });
   // 端点回报 usage 时才记 token_usage
   if (outcome.usage) journal.append("token_usage", { input_tokens: outcome.usage.inputTokens, output_tokens: outcome.usage.outputTokens, cache_hit_tokens: outcome.usage.promptCacheHitTokens ?? null, provider: outcome.provider, scene: "teach" }, session.id);

@@ -62,23 +62,23 @@ export class ToolInvoker {
     const invalid = validate(definition, parsed.value);
     if (invalid) return { outcome: this.invalid(call, trace, `参数不合 ${definition.name} 的 schema：${invalid}`).outcome, definition };
     const startLabel = label ?? definition.describe?.(parsed.value)?.label ?? definition.summary;
-    this.emit(trace, call.id, startLabel, "start", undefined, undefined, definition.name);
+    this.emit(trace, call.id, startLabel, "start", undefined, undefined, definition.name, { args: call.argumentsJson });
     const startedAt = Date.now();
     const refused = guard?.(definition);
     if (refused) {
-      this.emit(trace, call.id, startLabel, "error", refused.slice(0, 120), Date.now() - startedAt, definition.name);
+      this.emit(trace, call.id, startLabel, "error", refused.slice(0, 120), Date.now() - startedAt, definition.name, { args: call.argumentsJson });
       return { outcome: { text: refused, ok: false }, definition };
     }
     try {
       const raw = await definition.invoke(parsed.value, ctx);
       const outcome = sanitize(raw);
       if (outcome.stop?.reason !== "await_user") {
-        this.emit(trace, call.id, startLabel, outcome.ok === false ? "error" : "ok", outcome.detail ?? (outcome.ok === false ? outcome.text.slice(0, 120) : undefined), Date.now() - startedAt, definition.name);
+        this.emit(trace, call.id, startLabel, outcome.ok === false ? "error" : "ok", outcome.detail ?? (outcome.ok === false ? outcome.text.slice(0, 120) : undefined), Date.now() - startedAt, definition.name, { args: call.argumentsJson, result: outcome.text });
       }
       return { outcome, definition };
     } catch (error) {
       const text = `工具 ${definition.name} 执行失败：${error instanceof Error ? error.message : "未知错误"}`;
-      this.emit(trace, call.id, startLabel, "error", text.slice(0, 120), Date.now() - startedAt, definition.name);
+      this.emit(trace, call.id, startLabel, "error", text.slice(0, 120), Date.now() - startedAt, definition.name, { args: call.argumentsJson });
       return { outcome: { text, ok: false }, definition };
     }
   }
@@ -88,8 +88,13 @@ export class ToolInvoker {
     return { outcome: { text: reason, ok: false } };
   }
 
-  private emit(trace: ToolTraceSink | undefined, stepId: string, label: string, status: "start" | "ok" | "error", detail?: string, ms?: number, tool?: string): void {
-    trace?.onTrace?.({ kind: "tool", status, stepId, label, ...(tool ? { tool } : {}), ...(detail ? { detail } : {}), ...(ms === undefined ? {} : { ms }), round: trace.round });
+  private emit(trace: ToolTraceSink | undefined, stepId: string, label: string, status: "start" | "ok" | "error", detail?: string, ms?: number, tool?: string, input?: { args?: string; result?: string }): void {
+    trace?.onTrace?.({
+      kind: "tool", status, stepId, label,
+      ...(tool ? { tool } : {}), ...(detail ? { detail } : {}), ...(ms === undefined ? {} : { ms }), round: trace.round,
+      // 详情面板要原始参数与返回；截断与隐去在 emitAgentTrace 统一做
+      ...(input?.args ? { args: input.args } : {}), ...(input?.result ? { result: input.result } : {})
+    });
   }
 }
 

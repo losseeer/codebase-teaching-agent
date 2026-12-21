@@ -124,6 +124,17 @@ describe("会话持久化", () => {
     expect(isChatScope("companion")).toBe(false);
     expect(isChatScope(undefined)).toBe(false);
   });
+  it("消息可带运行 id：读回时保留，旧消息没有这一格", () => {
+    const thread = createThread({ repositoryPath: repository, repositoryId: "repo_1", scope: "teach", scopeRef: "file:a.ts", title: "A" });
+    appendMessages(repository, thread.id, [
+      { role: "user", content: "问", runId: "run-1" },
+      { role: "assistant", content: "答", runId: "run-1" },
+      { role: "user", content: "老消息" }
+    ]);
+    const messages = readMessages(repository, thread.id);
+    expect(messages.map((message) => message.runId)).toEqual(["run-1", "run-1", undefined]);
+  });
+
   it("改绑教学域：会话与历史都留着，只换 scopeRef", () => {
     const thread = createThread({ repositoryPath: repository, repositoryId: "repo_1", scope: "teach", scopeRef: "file:a.ts", title: "A" });
     appendMessages(repository, thread.id, [{ role: "user", content: "a 怎么工作" }]);

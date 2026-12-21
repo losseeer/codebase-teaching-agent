@@ -21,6 +21,8 @@ export interface TutorMessage {
   role: "user" | "assistant" | "system";
   content: string;
   createdAt: string;
+  /** 产出这条消息的那次运行（轨迹 runId）；旧消息没有。 */
+  runId?: string;
 }
 
 export interface TutorSession {

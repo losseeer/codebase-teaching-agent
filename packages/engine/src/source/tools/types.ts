@@ -26,6 +26,10 @@ export interface ToolTraceStep {
   inputTokens?: number;
   outputTokens?: number;
   finishReason?: string;
+  /** 工具调用参数原文；只供轨迹详情面板读，截图/广播前由发射器裁剪并隐去敏感值。 */
+  args?: string;
+  /** 工具返回内容预览；只供轨迹详情面板读。 */
+  result?: string;
 }
 
 export interface SkillsToolContext {

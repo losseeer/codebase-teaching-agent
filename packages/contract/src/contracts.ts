@@ -100,7 +100,9 @@ export const chatThreadMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string(),
   createdAt: z.string(),
-  error: z.string().optional()
+  error: z.string().optional(),
+  /** 产出这条消息的那次运行（轨迹 runId）；旧消息没有。 */
+  runId: z.string().optional()
 });
 export type ChatThreadMessage = z.infer<typeof chatThreadMessageSchema>;
 
@@ -221,7 +223,11 @@ export const agentTracePayloadSchema = z.object({
   ms: z.number().optional(),
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),
-  finishReason: z.string().optional()
+  finishReason: z.string().optional(),
+  /** 工具调用参数原文（已隐去敏感值，截断）；只用于详情面板，模型侧不读。 */
+  args: z.string().optional(),
+  /** 工具返回内容预览（前 N 字，已隐去敏感值）；只用于详情面板。 */
+  result: z.string().optional()
 });
 export type AgentTracePayload = z.infer<typeof agentTracePayloadSchema>;
 

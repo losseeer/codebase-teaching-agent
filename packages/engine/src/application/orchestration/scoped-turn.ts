@@ -1,3 +1,4 @@
+import { currentTraceId } from "@codebase-tutor/platform";
 import type { ChatScope } from "@codebase-tutor/contract";
 
 import { externalToolSurface } from "../../adapter/outbound/integrations/clients.js";
@@ -30,7 +31,9 @@ export function scopedThreadTurn(repository: ImportedRepository, threadId: strin
 /** 回合正文落库（用户问 + 助手答，全文不截断）；与 journal 的 `turn_text` 是双写。 */
 export function persistScopedTurn(store: ChatStore, scene: "map_chat" | "practice_chat", threadId: string | undefined, question: string, answer: string): void {
   if (!threadId) return;
-  if (store.appendMessages(threadId, [{ role: "user", content: question }, { role: "assistant", content: answer }])) return;
+  const runId = currentTraceId() ?? undefined;
+  const tag = runId ? { runId } : {};
+  if (store.appendMessages(threadId, [{ role: "user", content: question, ...tag }, { role: "assistant", content: answer, ...tag }])) return;
   traceEngine("degrade", { what: "turn_body_dropped", scene, thread_id: threadId });
   console.warn(`[engine] ${scene} 这一轮的正文没能写进线程 ${threadId}（线程已被删除或库写不动）；journal 的 turn_text 仍在，产品线缺这一行`);
 }

@@ -6,13 +6,23 @@ import { broadcast } from "../events.js";
 /** 运行轨迹：补序号与时间后广播到全局事件流；不落盘。 */
 let seq = 0;
 
-/** 模型回复在轨迹里只留一段，够看出这一轮说了什么。 */
-const REPLY_CHARS = 2_000;
+/** 轨迹里各段正文的上限：够详情面板阅读，又不把 SSE 帧撑爆。 */
+const REPLY_CHARS = 5_000;
+const ARGS_CHARS = 2_000;
+const RESULT_CHARS = 5_000;
+
+function clipMasked(text: string | undefined, max: number): string | undefined {
+  if (!text) return undefined;
+  const clipped = text.length > max ? `${text.slice(0, max)}…` : text;
+  const masked = maskSecrets(clipped).text;
+  return masked || undefined;
+}
 
 export function emitAgentTrace(step: Omit<AgentTracePayload, "seq" | "at">): void {
-  const { label, detail, reply, ...rest } = step;
-  const clipped = reply && reply.trim() ? (reply.length > REPLY_CHARS ? `${reply.slice(0, REPLY_CHARS)}…` : reply) : undefined;
-  const replyText = clipped ? maskSecrets(clipped).text : undefined;
+  const { label, detail, reply, args, result, ...rest } = step;
+  const replyText = clipMasked(reply, REPLY_CHARS);
+  const argsText = clipMasked(args, ARGS_CHARS);
+  const resultText = clipMasked(result, RESULT_CHARS);
   broadcast({
     type: "agent.trace",
     payload: {
@@ -20,6 +30,8 @@ export function emitAgentTrace(step: Omit<AgentTracePayload, "seq" | "at">): voi
       label: label.slice(0, 120),
       ...(detail ? { detail: detail.slice(0, 400) } : {}),
       ...(replyText ? { reply: replyText } : {}),
+      ...(argsText ? { args: argsText } : {}),
+      ...(resultText ? { result: resultText } : {}),
       seq: ++seq,
       at: new Date().toISOString()
     }

@@ -29,7 +29,8 @@ function messageOf(row: ChatMessageRow): ChatThreadMessage {
     role: row.role as "user" | "assistant",
     content: row.content,
     createdAt: row.created_at,
-    ...(row.error ? { error: row.error } : {})
+    ...(row.error ? { error: row.error } : {}),
+    ...(row.run_id ? { runId: row.run_id } : {})
   };
 }
 
@@ -89,7 +90,8 @@ export function appendMessages(repositoryPath: string, threadId: string, message
         role: message.role,
         content: message.content,
         createdAt: now,
-        error: message.error ?? null
+        error: message.error ?? null,
+        runId: message.runId ?? null
       });
     }
     database.chats.touchSession(threadId, now);

@@ -125,7 +125,10 @@ describe("completeWithReadTool", () => {
     expect(tool.map((step) => step.stepId)).toEqual(["c1", "c1"]);
     expect(tool[0].label).toContain("read-file.ts");
     expect(tool[1].detail).toBe("已读取");
-    expect(tool[1].detail, "轨迹只给状态，不把读到的源码正文带出去").not.toContain("export");
+    expect(tool[1].detail, "detail 仍只是状态摘要，不夹带正文").not.toContain("export");
+    // 原始参数与返回另放两格，只给详情面板用
+    expect(tool[0].args).toContain("read-file.ts");
+    expect(tool[1].result, "返回预览来自工具结果，供轨迹详情展开").toContain("export");
     const models = steps.filter((step) => step.kind === "model" && step.status === "ok");
     expect(models.at(0)).toMatchObject({ label: "调用工具", finishReason: "tool_calls" });
     expect(models.at(0)?.reply).toBeUndefined();
