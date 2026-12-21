@@ -74,7 +74,7 @@ export function AgentRail({ chat: t }: { chat: ScopedChatApi }): ReactElement {
       <div className="rail-msgs" ref={threadRef} aria-live="polite">
         {items.length === 0 && !t.liveAnswer && !t.sending ? <EmptyTurn scope={scope} /> : null}
         {items.map((item) => (
-          <div key={item.id} className="rail-entry" data-msg-id={item.id}>
+          <div key={item.id} className="rail-entry" data-msg-id={item.id} data-run-id={item.runId}>
             <ThreadEntry item={item} onOpenDiagram={t.requestOpenDiagram} onAnswer={(text, askId) => { void t.sendMap(text, askId); }} onRetry={(text) => { void t.sendMap(text); }} answerable={!t.sending} liveAskId={t.liveAsk[scope]} onDelete={item.kind === "user" ? () => setPendingMessageDelete({ id: item.id, text: item.text, user: true }) : undefined} />
           </div>
         ))}

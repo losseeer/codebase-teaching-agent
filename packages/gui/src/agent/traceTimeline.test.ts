@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { formatTraceDuration, layoutTraceTimeline, type TimelineStep } from "./traceTimeline";
+
+const at = (second: number): string => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+const step = (patch: Partial<TimelineStep> & { kind: TimelineStep["kind"]; seq: number }): TimelineStep => ({
+  status: "ok", at: at(10), ms: 1000, label: `step-${patch.seq}`, stepId: `s-${patch.seq}`, ...patch
+});
+
+describe("layoutTraceTimeline", () => {
+  it("一步的起点是 at - ms：条画在结束时刻之前，不靠右错位", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "model", seq: 1, at: at(10), ms: 2000 }),
+      step({ kind: "tool", seq: 2, at: at(12), ms: 4000 })
+    ]);
+    expect(layout).not.toBeNull();
+    const [model, tool] = layout!.rows.filter((row) => row.kind === "model" || row.kind === "tool");
+    // 总跨度 8s..12s（4s）：模型 8..10 占 50%，工具 8..12 占 100%
+    expect(model!.blocks[0]!.leftPct).toBeCloseTo(0);
+    expect(model!.blocks[0]!.widthPct).toBeCloseTo(50);
+    expect(tool.blocks[0]!.leftPct).toBeCloseTo(0);
+    expect(tool.blocks[0]!.widthPct).toBeCloseTo(100);
+  });
+
+  it("并发的工具调用分到不同泳道，顺序的不分", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "tool", seq: 1, at: at(11), ms: 2000 }),   // 9..11
+      step({ kind: "tool", seq: 2, at: at(11), ms: 2000 }),   // 9..11 与上一条重叠
+      step({ kind: "tool", seq: 3, at: at(14), ms: 2000 })    // 12..14 不重叠
+    ]);
+    const tools = layout!.rows.filter((row) => row.kind === "tool");
+    expect(tools).toHaveLength(2);
+    expect(tools[0]!.blocks.map((block) => block.step.seq)).toEqual([1, 3]);
+    expect(tools[1]!.blocks.map((block) => block.step.seq)).toEqual([2]);
+  });
+
+  it("够宽的条写时长，窄条不写文字但仍有最小宽度", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "tool", seq: 1, at: at(11), ms: 10000 }),  // 很长 → 写"10.0s"
+      step({ kind: "tool", seq: 2, at: at(20), ms: 10 })       // 很窄 → 不写，宽度按下限
+    ]);
+    const blocks = layout!.rows.filter((row) => row.kind === "tool").flatMap((row) => row.blocks);
+    expect(blocks[0]!.text).toBe("10.0s");
+    expect(blocks[1]!.text).toBe("");
+    expect(blocks[1]!.widthPct).toBeCloseTo(0.9);
+  });
+
+  it("跨度为 0 或没有步时返回 null", () => {
+    expect(layoutTraceTimeline([])).toBeNull();
+    expect(layoutTraceTimeline([step({ kind: "turn", seq: 1, at: at(10), ms: 0 })])).toBeNull();
+  });
+
+  it("时长文案按量级切", () => {
+    expect(formatTraceDuration(240)).toBe("240ms");
+    expect(formatTraceDuration(1500)).toBe("1.5s");
+    expect(formatTraceDuration(75_000)).toBe("1m15s");
+  });
+});

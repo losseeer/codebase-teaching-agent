@@ -60,6 +60,26 @@ useEffect(() => {
   }, controller.signal);
   return () => { stop(); controller.abort(); };
 }, [repositoryId]);
+/** 本轮运行 id 按会话记：agent.trace 的 turn/start 帧带 runId，落库消息也写同一个值，点轨迹时靠它找回消息。 */
+const runByThread = useRef<Record<string, string>>({});
+useEffect(() => {
+  if (!repositoryId) return;
+  runByThread.current = {};
+  const controller = new AbortController();
+  const stop = subscribeServerEvents((event) => {
+    if (event.type !== "agent.trace") return;
+    const payload = event.payload as { repositoryId?: string; kind?: string; status?: string; threadId?: string; runId?: string };
+    if (payload.repositoryId !== repositoryId) return;
+    if (payload.kind === "turn" && payload.status === "start" && payload.threadId && payload.runId) runByThread.current[payload.threadId] = payload.runId;
+  }, controller.signal);
+  return () => { stop(); controller.abort(); };
+}, [repositoryId]);
+/** 给本轮的本地消息补上 runId（库里读回的消息本来就带）。 */
+const tagRun = (target: Scope, ids: Array<string | undefined>, runId: string): void => {
+  const wanted = new Set(ids.filter((id): id is string => Boolean(id)));
+  if (!wanted.size) return;
+  setThreads((prev) => ({ ...prev, [target]: prev[target].map((item) => (wanted.has(item.id) ? { ...item, runId } : item)) }));
+};
 // 画布选中节点的文件清单，仅作 map-chat 选中范围提示。
 const [mapScopePaths, setMapScopePaths] = useState<string[]>([]);
 const setMapScope = (scopePaths: string[]): void => setMapScopePaths(scopePaths);
@@ -287,13 +307,13 @@ useEffect(() => {
     if (message) setDrafts((prev) => (prev[target].trim() ? prev : { ...prev, [target]: message }));
   };
 
-  const turnSink = (target: Scope, message?: string): { onDelta: (delta: string) => void; settle: (text: string, provider: string | undefined, extra?: MessageExtra) => Promise<void>; fail: (reason: unknown) => void } => {
+  const turnSink = (target: Scope, message?: string): { onDelta: (delta: string) => void; settle: (text: string, provider: string | undefined, extra?: MessageExtra) => Promise<string>; fail: (reason: unknown) => void } => {
     // replayStarted=收到过 delta，即该轮引擎已算完并落库
     let replayStarted = false;
     return {
       onDelta: (delta) => { replayStarted = true; typewriter[target].enqueue(delta); },
       // extra.options 非空 = 本回合是 agent 在向用户提问
-      settle: async (text, provider, extra): Promise<void> => {
+      settle: async (text, provider, extra): Promise<string> => {
         await typewriter[target].finish();
         const pushed = pushMessage(target, "agent", text, extra?.options?.length ? "ask" : undefined, extra);
         // 仅最新一句提问可认领
@@ -302,6 +322,7 @@ useEffect(() => {
         typewriter[target].clear();
         knownRowCount.current[target] += 2; // 一问一答原子落库
         patchDebt(target, null);
+        return pushed;
       },
       fail: (reason) => triageTurnFailure(target, reason, replayStarted, message)
     };
@@ -542,7 +563,7 @@ useEffect(() => {
     try {
       // 用户说出口的话先上屏：缺教学域的守卫只补提示，不丢弃这句
       await settlePendingTurn("teaching");
-      pushMessage("teaching", "user", message);
+      const userId = pushMessage("teaching", "user", message);
       setDraft("teaching", "");
       if (!scopeRef) {
         pushMessage("teaching", "agent", "先在左栏选一个文件或目录，再回到这里对话。", "hint");
@@ -571,7 +592,9 @@ useEffect(() => {
       if (repositoryIdRef.current !== turnRepository) return; // 已切仓，这一轮的回复不属于当前仓库
       setSession(reply.session);
       setSettingsState(reply.session.settings);
-      await sink!.settle(reply.message.content, reply.provider);
+      const agentId = await sink!.settle(reply.message.content, reply.provider);
+      const runId = runByThread.current[active.id];
+      if (runId) tagRun("teaching", [userId, agentId], runId);
     } catch (reason) {
       if (repositoryIdRef.current === turnRepository) sink?.fail(reason);
     } finally {
@@ -596,7 +619,7 @@ useEffect(() => {
     try {
       setLiveAsk((prev) => ({ ...prev, [scope]: null }));
       await settlePendingTurn(scope);
-      pushMessage(scope, "user", message);
+      const userId = pushMessage(scope, "user", message);
       if (answer === undefined) setDraft(scope, "");
       if (scope === "practice" && !practiceExercise) {
         pushMessage("practice", "agent", "先在练习页生成一道练习，再在这里追问。", "hint");
@@ -631,7 +654,9 @@ useEffect(() => {
         pushMessage(scope, "agent", interruptText(reply.interrupted.reason), "warn", { retry: message, lines: progressLines.current[scope].map((line) => line.text) });
         patchDebt(scope, null);
       } else {
-        await sink!.settle(reply.reply, reply.provider, reply.asked ? { options: reply.asked.options, askId: reply.asked.toolCallId } : undefined);
+        const agentId = await sink!.settle(reply.reply, reply.provider, reply.asked ? { options: reply.asked.options, askId: reply.asked.toolCallId } : undefined);
+        const runId = runByThread.current[threadId];
+        if (runId) tagRun(scope, [userId, agentId], runId);
         if (scope === "map" && reply.diagram?.id) pushMessage("map", "agent", "", undefined, { card: { diagramId: reply.diagram.id, name: reply.diagram.name || "未命名图" } });
       }
     } catch (reason) {
