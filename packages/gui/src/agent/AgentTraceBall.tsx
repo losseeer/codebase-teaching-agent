@@ -4,6 +4,7 @@ import { EXERCISE_SEGMENT_ACTIVE, exerciseSegmentOf } from "@codebase-tutor/doma
 
 import { Icon } from "../ui/icons";
 import { useModalLayer } from "../ui/modalLayer";
+import { showToast } from "../ui/toast";
 import { usePracticeOperation } from "./practiceOperation";
 import { useAgentSurface } from "./useAgentSurface";
 import { useAgentTrace, type TraceRun, type TraceStep } from "./useAgentTrace";
@@ -121,13 +122,39 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
   const selectedRun = selected ? merged.find((run) => run.runId === selected.runId) : undefined;
   const selectedStep = selected && selectedRun ? selectedRun.steps.find((step) => traceStepKey(step) === selected.key) : undefined;
   const pick = (run: TraceRun, step: TraceStep): void => setSelected({ runId: run.runId, key: traceStepKey(step) });
-  /** 点「在对话中定位」：关面板 → 滚到对应该次运行的消息并短暂高亮。 */
-  const locate = (runId: string): void => {
+  /** 找到这一轮对应的消息：先按 runId；老消息没有 runId，按「消息落库时刻 ≈ 回合结束时刻」兜底。 */
+  const findRunNode = (run: TraceRun): HTMLElement | null => {
+    const byRun = document.querySelector<HTMLElement>(`[data-run-id="${run.runId.replace(/"/g, '\\"')}"]`);
+    if (byRun) return byRun;
+    const endedAt = run.endedAt ? Date.parse(run.endedAt) : Number.NaN;
+    if (!Number.isFinite(endedAt)) return null;
+    let best: { node: HTMLElement; delta: number; user: boolean } | null = null;
+    for (const el of document.querySelectorAll<HTMLElement>(".rail-entry[data-created-at]")) {
+      const at = Date.parse(el.getAttribute("data-created-at") ?? "");
+      if (!Number.isFinite(at)) continue;
+      const delta = Math.abs(at - endedAt);
+      if (delta > 10_000) continue;
+      const user = el.getAttribute("data-role") === "user";
+      if (!best || delta < best.delta || (delta === best.delta && user && !best.user)) best = { node: el, delta, user };
+    }
+    return best?.node ?? null;
+  };
+  /** 点「在对话中定位」：关面板 → 把消息滚到对话栏中间并短暂高亮；找不到就给提示，不静默。 */
+  const locate = (run: TraceRun): void => {
     onClose();
     window.setTimeout(() => {
-      const node = document.querySelector<HTMLElement>(`[data-run-id="${runId.replace(/"/g, '\\"')}"]`);
-      if (!node) return;
-      node.scrollIntoView({ block: "center", behavior: "smooth" });
+      const node = findRunNode(run);
+      if (!node) {
+        showToast("当前对话里找不到这一轮的消息（可能不在本会话或已被删除）");
+        return;
+      }
+      const box = node.closest<HTMLElement>(".rail-msgs");
+      if (box) {
+        const top = node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - Math.max(12, (box.clientHeight - node.offsetHeight) / 2);
+        box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      } else {
+        node.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
       node.classList.add("trace-locate-hit");
       window.setTimeout(() => node.classList.remove("trace-locate-hit"), 1800);
     }, 90);
@@ -233,7 +260,7 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
                       run={selectedRun}
                       step={selectedStep}
                       canLocate={Boolean(selectedRun.threadId) && selectedRun.scene !== "practice.generate"}
-                      onLocate={() => locate(selectedRun.runId)}
+                      onLocate={() => locate(selectedRun)}
                       onClose={() => setSelected(null)}
                     />
                   ) : null}
