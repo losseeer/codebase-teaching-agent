@@ -231,7 +231,7 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
     return undefined;
   };
   const collect = (outcome: ToolOutcome, ms?: number): void => {
-    // 带真实发生时刻，审计行可能整个流程结束才落盘；同一次调用的耗时补进各条审计记录
+    // 带真实发生时刻，审计行可能整个流程结束才落盘
     const occurredAt = new Date().toISOString();
     const spend = ms === undefined ? {} : { ms };
     for (const read of outcome.audits?.fileReads ?? []) {
@@ -250,7 +250,6 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
   let stoppedBy: TurnStopReason | undefined;
   let completion: LlmCompletion;
   let modelCalls = 0;
-  /** 最后一发模型调用的耗时：历史回放的「模型回复」步靠它画宽度。 */
   let lastModelMs: number | undefined;
   const askModel = async (args: LlmCompletionInput, label: string): Promise<LlmCompletion> => {
     const stepId = `m${++modelCalls}`;

@@ -129,7 +129,6 @@ export function turnTextPayload(scene: "teach" | "map_chat" | "practice_chat", q
     question_truncated: question.length > q.length,
     answer: a,
     answer_truncated: answer.length > a.length,
-    // 产出这条回复的那次模型调用耗时：轨迹回放靠它把历史模型步画成与实时一致的宽度
     ...(ms !== undefined ? { ms } : {})
   };
 }

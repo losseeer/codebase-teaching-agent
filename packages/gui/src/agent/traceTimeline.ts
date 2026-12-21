@@ -1,6 +1,5 @@
 import type { AgentTracePayload } from "@codebase-tutor/contract";
 
-/** 时间轴只依赖步的这几格；实时帧与历史回放共用。 */
 export type TimelineStep = Pick<AgentTracePayload, "kind" | "status" | "at" | "ms" | "label" | "stepId" | "seq">;
 
 export interface TimelineBlock {
@@ -20,20 +19,12 @@ export interface TimelineRow {
 }
 
 export interface TraceTimelineLayout {
-  start: number;
-  end: number;
-  /** 活跃时长：各步起止并集之和，空档不算。 */
-  activeMs: number;
-  /** 虚拟跨度：空档按上限折叠后的横轴总长（只在没有耗时的纯点状步时当总时长用）。 */
-  virtualTotal: number;
-  /** 「总时长」标签显示的毫秒数：有活跃时长用它，全是点状步（历史回放没有 ms）时退到虚拟跨度。 */
+  /** 「总时长」标签显示的毫秒数：各步起止并集之和；全是点状步（历史回放没有 ms）时退到折叠后的横轴总长。 */
   displayMs: number;
   rows: TimelineRow[];
 }
 
-/** 太窄的条按比例画会看不见，给一个下限。 */
 const MIN_WIDTH_PCT = 0.9;
-/** 条宽不到总跨度这个比例时不写时长文字。 */
 const TEXT_MIN_PCT = 6;
 /** 相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
 const IDLE_GAP_CAP_MS = 8_000;
@@ -64,7 +55,7 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
   const end = Math.max(...steps.map(at));
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
 
-  // 活跃段：只算有耗时的步（起止区间并集）；历史回放的步往往只有时刻没有 ms，那时活跃段为空
+  // 活跃段：有耗时的步的起止并集；历史回放没有 ms 时为空
   const active: { from: number; to: number }[] = [];
   for (const interval of steps
     .filter((step) => (step.ms ?? 0) > 0)
@@ -78,7 +69,6 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
   const activeMs = active.reduce((sum, segment) => sum + (segment.to - segment.from), 0);
   const inActive = (from: number, to: number): boolean => active.some((segment) => segment.from <= from && to <= segment.to);
 
-  // 虚拟横轴：在事件时刻切段，段内落在活跃区间就按真实时长，空档封顶折叠
   const points = [...new Set(steps.flatMap((step) => [begin(step), at(step)]))].filter(Number.isFinite).sort((left, right) => left - right);
   if (points.length < 2) return null;
   const virtualAt = new Map<number, number>();
@@ -130,5 +120,5 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
     toolLanes[lane]!.push(blockOf(step));
   }
   toolLanes.forEach((blocks, lane) => rows.push({ kind: "tool", lane, blocks }));
-  return { start, end, activeMs, virtualTotal, displayMs: activeMs > 0 ? activeMs : virtualTotal, rows };
+  return { displayMs: activeMs > 0 ? activeMs : virtualTotal, rows };
 }

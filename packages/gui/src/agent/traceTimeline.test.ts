@@ -14,7 +14,6 @@ describe("layoutTraceTimeline", () => {
     ]);
     expect(layout).not.toBeNull();
     const [model, tool] = layout!.rows.filter((row) => row.kind === "model" || row.kind === "tool");
-    // 总跨度 8s..12s（4s）：模型 8..10 占 50%，工具 8..12 占 100%
     expect(model!.blocks[0]!.leftPct).toBeCloseTo(0);
     expect(model!.blocks[0]!.widthPct).toBeCloseTo(50);
     expect(tool.blocks[0]!.leftPct).toBeCloseTo(0);
@@ -23,9 +22,9 @@ describe("layoutTraceTimeline", () => {
 
   it("并发的工具调用分到不同泳道，顺序的不分", () => {
     const layout = layoutTraceTimeline([
-      step({ kind: "tool", seq: 1, at: at(11), ms: 2000 }),   // 9..11
-      step({ kind: "tool", seq: 2, at: at(11), ms: 2000 }),   // 9..11 与上一条重叠
-      step({ kind: "tool", seq: 3, at: at(14), ms: 2000 })    // 12..14 不重叠
+      step({ kind: "tool", seq: 1, at: at(11), ms: 2000 }),
+      step({ kind: "tool", seq: 2, at: at(11), ms: 2000 }),
+      step({ kind: "tool", seq: 3, at: at(14), ms: 2000 })
     ]);
     const tools = layout!.rows.filter((row) => row.kind === "tool");
     expect(tools).toHaveLength(2);
@@ -35,8 +34,8 @@ describe("layoutTraceTimeline", () => {
 
   it("够宽的条写时长，窄条不写文字但仍有最小宽度", () => {
     const layout = layoutTraceTimeline([
-      step({ kind: "tool", seq: 1, at: at(11), ms: 10000 }),  // 很长 → 写"10.0s"
-      step({ kind: "tool", seq: 2, at: at(20), ms: 10 })       // 很窄 → 不写，宽度按下限
+      step({ kind: "tool", seq: 1, at: at(11), ms: 10000 }),
+      step({ kind: "tool", seq: 2, at: at(20), ms: 10 })
     ]);
     const blocks = layout!.rows.filter((row) => row.kind === "tool").flatMap((row) => row.blocks);
     expect(blocks[0]!.text).toBe("10.0s");
@@ -58,14 +57,11 @@ describe("layoutTraceTimeline", () => {
 
   it("跨天会话：空档折叠成一截，总时长只算活跃段", () => {
     const layout = layoutTraceTimeline([
-      step({ kind: "model", seq: 1, at: at(10), ms: 10000 }),     // 0..10s
-      step({ kind: "model", seq: 2, at: at(3610), ms: 10000 })    // 3600..3610s，中间隔了一小时
+      step({ kind: "model", seq: 1, at: at(10), ms: 10000 }),
+      step({ kind: "model", seq: 2, at: at(3610), ms: 10000 })
     ]);
-    expect(layout!.activeMs).toBe(20000);
     expect(layout!.displayMs, "总时长只算活跃段，不是跨天的真实跨度").toBe(20000);
-    expect(layout!.end - layout!.start).toBe(3_610_000);
     const model = layout!.rows.find((row) => row.kind === "model")!;
-    // 活跃 20s，空档封顶 8s：虚拟总长 28s，两块各占 10/28 ≈ 35.7%，第二块从 64.3% 开始
     expect(model.blocks[0]!.leftPct).toBeCloseTo(0);
     expect(model.blocks[0]!.widthPct).toBeCloseTo(35.7, 0);
     expect(model.blocks[1]!.leftPct).toBeCloseTo(64.3, 0);

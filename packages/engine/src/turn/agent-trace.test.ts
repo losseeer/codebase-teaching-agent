@@ -26,7 +26,6 @@ it("轨迹帧补序号与时间后广播，正文与模型回复超长只留一�
   expect(first.detail).toHaveLength(400);
   expect(second.reply).toHaveLength(5001);
   expect(second.reply.endsWith("…")).toBe(true);
-  // 工具参数与返回供详情面板读：各自截到上限
   expect(third.args).toHaveLength(2001);
   expect(third.result).toHaveLength(5001);
   expect(third.result.endsWith("…")).toBe(true);

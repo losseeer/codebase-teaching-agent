@@ -76,7 +76,6 @@ export interface ScopedChatResult {
   askClaimed?: AskClaimAudit;
   /** 本回合历史折叠与找回的条数。 */
   conversation: { foldedMessages: number; recalledMessages: number };
-  /** 最后一发模型调用的耗时（毫秒）。 */
   modelMs?: number;
 }
 
@@ -101,7 +100,6 @@ export interface TutorReply {
   /** 从第几轮检查点续跑。 */
   resumedFromRound?: number;
   stoppedBy?: TurnStopReason;
-  /** 最后一发模型调用的耗时（毫秒）。 */
   modelMs?: number;
 }
 
@@ -178,7 +176,6 @@ export interface RunTurnResult {
   skillReads: { skill: string; chars: number; found: boolean }[];
   resumedFromRound?: number;
   stoppedBy?: TurnStopReason;
-  /** 最后一发模型调用的耗时（毫秒）。 */
   modelMs?: number;
   /** 本回合以向用户提问收尾。 */
   asked?: AskUserAudit;

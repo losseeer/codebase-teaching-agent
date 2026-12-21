@@ -92,7 +92,6 @@ export class ToolInvoker {
     trace?.onTrace?.({
       kind: "tool", status, stepId, label,
       ...(tool ? { tool } : {}), ...(detail ? { detail } : {}), ...(ms === undefined ? {} : { ms }), round: trace.round,
-      // 详情面板要原始参数与返回；截断与隐去在 emitAgentTrace 统一做
       ...(input?.args ? { args: input.args } : {}), ...(input?.result ? { result: input.result } : {})
     });
   }

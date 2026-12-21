@@ -128,7 +128,6 @@ describe("completeWithReadTool", () => {
     expect(tool[0].label).toContain("read-file.ts");
     expect(tool[1].detail).toBe("已读取");
     expect(tool[1].detail, "detail 仍只是状态摘要，不夹带正文").not.toContain("export");
-    // 原始参数与返回另放两格，只给详情面板用
     expect(tool[0].args).toContain("read-file.ts");
     expect(tool[1].result, "返回预览来自工具结果，供轨迹详情展开").toContain("export");
     const models = steps.filter((step) => step.kind === "model" && step.status === "ok");

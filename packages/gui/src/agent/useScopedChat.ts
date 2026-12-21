@@ -60,7 +60,7 @@ useEffect(() => {
   }, controller.signal);
   return () => { stop(); controller.abort(); };
 }, [repositoryId]);
-/** 本轮运行 id 按会话记：agent.trace 的 turn/start 帧带 runId，落库消息也写同一个值，点轨迹时靠它找回消息。 */
+/** turn/start 帧的 runId 按会话记下，供本轮本地消息补 runId。 */
 const runByThread = useRef<Record<string, string>>({});
 useEffect(() => {
   if (!repositoryId) return;
@@ -74,7 +74,6 @@ useEffect(() => {
   }, controller.signal);
   return () => { stop(); controller.abort(); };
 }, [repositoryId]);
-/** 给本轮的本地消息补上 runId（库里读回的消息本来就带）。 */
 const tagRun = (target: Scope, ids: Array<string | undefined>, runId: string): void => {
   const wanted = new Set(ids.filter((id): id is string => Boolean(id)));
   if (!wanted.size) return;

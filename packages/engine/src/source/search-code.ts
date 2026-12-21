@@ -82,7 +82,6 @@ export interface CodeSearchRecord {
   segmented?: boolean;
   /** 实际检索的时刻；journal 晚写时据此还原轨迹顺序。 */
   occurredAt?: string;
-  /** 这次调用的耗时（毫秒）；轨迹回放用它画步宽。 */
   ms?: number;
 }
 

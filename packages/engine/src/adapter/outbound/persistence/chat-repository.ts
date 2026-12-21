@@ -22,7 +22,6 @@ export interface ChatMessageRow {
   content: string;
   created_at: string;
   error: string | null;
-  /** 产出这条消息的那次运行（轨迹 runId）；旧消息为空。 */
   run_id?: string | null;
 }
 

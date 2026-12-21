@@ -35,9 +35,8 @@ function shortTime(at: string): string {
 }
 
 function stepMeta(step: TraceStep): string {
-  if (step.kind === "turn") return "";
   const round = step.round === undefined ? "" : step.kind === "model" ? `第 ${step.round} 次` : `第 ${step.round} 轮`;
-  // 模型调用是一发返回（非流式），拆不出首 token；给输出速度作为同类参考
+  // 模型调用非流式，拿不到首 token 时刻；显示输出速度
   const speed = step.kind === "model" && step.status === "ok" && step.outputTokens && step.ms && step.ms > 200
     ? `${Math.round(step.outputTokens / (step.ms / 1000))} tok/s`
     : "";
@@ -107,7 +106,6 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
   const generationRuns = scope === "practice"
     ? merged.filter((run) => run.scene === "practice.generate").sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     : [];
-  // 过滤：搜索词匹配步骤文本；只看失败只留出错的步骤；命中步骤为空的运行整条隐藏
   const needle = query.trim().toLowerCase();
   const filtering = Boolean(needle) || failedOnly;
   const totalSteps = [...chatRuns, ...generationRuns].reduce((sum, run) => sum + run.steps.length, 0);
@@ -139,8 +137,7 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
     }
     return best?.node ?? null;
   };
-  /** 点「在对话中定位」：关面板 → 把消息滚到对话栏中间并短暂高亮；找不到就给提示，不静默。 */
-  const locate = (run: TraceRun): void => {
+    const locate = (run: TraceRun): void => {
     onClose();
     window.setTimeout(() => {
       const node = findRunNode(run);
@@ -160,11 +157,11 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
     }, 90);
   };
   const visibleGeneration = shownGenerations.find((run) => run.runId === generationId) ?? shownGenerations.find((run) => run.status === "running") ?? shownGenerations[0];
-  // 同一会话的轨迹合成一条流水：不再按运行各画一套时间轴+回合头；轮次用「第 N 轮」分隔，编号按原会话顺序
+  // 同一会话合成一条流水；轮次按原会话顺序编号
   const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort((a, b) => a.at.localeCompare(b.at));
   const sessionSteps = shownChat.flatMap(stepsOfRun);
   const roundOf = new Map(chatRuns.map((run, index) => [run.runId, index + 1]));
-  // 时间轴上的胶囊只带 step，反查它属于哪一轮；点一下 = 选中并滚到对应步骤行
+  // 时间轴胶囊只带 step：反查所属运行再跳行
   const runOfStep = new Map<TraceStep, TraceRun>();
   for (const run of shownChat) for (const step of run.steps) runOfStep.set(step, run);
   const attr = (value: string): string => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -252,7 +249,6 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
                         {visibleGeneration ? (
                           <RunView
                             run={visibleGeneration}
-                            compact
                             selectedKey={selected?.runId === visibleGeneration.runId ? selected.key : null}
                             onSelect={pick}
                           />
@@ -318,13 +314,13 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
 
 const TIMELINE_LABEL: Record<TraceStep["kind"], string> = { turn: "输入", model: "模型", tool: "工具" };
 
-/** 步骤类型的中文名：回合步就是一条用户输入（对齐 DSH 的「用户」行），不叫「回合」。 */
+/** turn 步显示为「用户」（一条输入）；其余同名。 */
 function kindLabel(kind: TraceStep["kind"]): string {
   return kind === "turn" ? "用户" : kind === "model" ? "模型" : "工具";
 }
 
-/** 步级时间轴：每步一条按真实起止摆位的胶囊；并行工具各占一条泳道，够宽的条内写时长；给 onBlock 时条可点（跳到那一步）。 */
-function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock?: (step: TraceStep) => void }): ReactElement | null {
+/** 步级时间轴：每步一条按起止摆位的胶囊，并行工具分泳道；点胶囊跳到那一步。 */
+function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: TraceStep) => void }): ReactElement | null {
   const layout = useMemo(() => layoutTraceTimeline(steps), [steps]);
   if (!layout) return null;
   return (
@@ -339,11 +335,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock?: (step: Tra
               const className = `trace-timeline-block ${row.kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
               const style = { left: `${block.leftPct}%`, width: `${block.widthPct}%` };
               const inner = block.text ? <span className="trace-timeline-text">{block.text}</span> : null;
-              return onBlock ? (
-                <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)}>{inner}</button>
-              ) : (
-                <span key={block.key} className={className} style={style} title={hint}>{inner}</span>
-              );
+              return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)}>{inner}</button>;
             })}
           </span>
         </div>
@@ -352,7 +344,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock?: (step: Tra
   );
 }
 
-function RunView({ run, compact = false, selectedKey, onSelect }: { run: TraceRun; compact?: boolean; selectedKey?: string | null; onSelect?: (run: TraceRun, step: TraceStep) => void }): ReactElement {
+function RunView({ run, selectedKey, onSelect }: { run: TraceRun; selectedKey?: string | null; onSelect: (run: TraceRun, step: TraceStep) => void }): ReactElement {
   const steps = [...run.steps].sort((a, b) => a.at.localeCompare(b.at));
   return (
     <>
@@ -361,12 +353,11 @@ function RunView({ run, compact = false, selectedKey, onSelect }: { run: TraceRu
         <span className="trace-run-scene">{sceneLabel(run.scene)}</span>
         <span className="trace-run-status">{STATUS_LABEL[run.status]}</span>
       </div>
-      {!compact && run.historical ? <p className="field-note">历史记录按 journal 汇总。</p> : null}
-      <Timeline steps={steps} onBlock={onSelect ? (step) => onSelect(run, step) : undefined} />
+      <Timeline steps={steps} onBlock={(step) => onSelect(run, step)} />
       <div className="trace-steps">
         {steps.map((step) => {
           const key = traceStepKey(step);
-          return <TraceRow key={key} runId={run.runId} step={step} selected={selectedKey === key} onSelect={onSelect ? () => onSelect(run, step) : undefined} />;
+          return <TraceRow key={key} runId={run.runId} step={step} selected={selectedKey === key} onSelect={() => onSelect(run, step)} />;
         })}
       </div>
     </>
@@ -402,7 +393,7 @@ function replyPreview(reply: string): string {
   return line.length > 60 ? `${line.slice(0, 60)}…` : line;
 }
 
-function TraceRow({ step, runId, selected, onSelect }: { step: TraceStep; runId?: string; selected?: boolean; onSelect?: () => void }): ReactElement {
+function TraceRow({ step, runId, selected, onSelect }: { step: TraceStep; runId: string; selected?: boolean; onSelect: () => void }): ReactElement {
   const reply = step.reply?.trim() ? step.reply : undefined;
   const attempt = step.kind === "model" && step.status === "ok" && reply && (step.detail === "首轮出题" || step.detail === "修复重出") ? step.detail : "";
   // 分段产出的帧带段名前缀（prompt-m1 / code-1 / tests-1）：标出「正在拟题面 / 正在写实现 / 正在写测试」，
@@ -416,21 +407,16 @@ function TraceRow({ step, runId, selected, onSelect }: { step: TraceStep; runId?
       <span className={`trace-step-kind ${step.kind}`}>{kindLabel(step.kind)}</span>
       <span className="trace-step-label" title={step.label}>{label}</span>
       <span className="trace-step-meta">{stepMeta(step)}</span>
-      {onSelect ? <span className="trace-chevron"><Icon name="arrowRight" size={12} /></span> : null}
+      <span className="trace-chevron"><Icon name="arrowRight" size={12} /></span>
     </>
   );
   return (
     <div className={`trace-step ${step.kind}${step.status === "error" ? " error" : ""}${selected ? " selected" : ""}`} data-step-key={traceStepKey(step)} data-run-id={runId}>
-      {onSelect ? (
-        <button type="button" className="trace-step-btn" aria-pressed={Boolean(selected)} onClick={onSelect}>{content}</button>
-      ) : (
-        <div className="trace-step-btn static">{content}</div>
-      )}
+      <button type="button" className="trace-step-btn" aria-pressed={Boolean(selected)} onClick={onSelect}>{content}</button>
     </div>
   );
 }
 
-/** 步骤文本是否命中过滤条件：标签、参数、返回、回复、摘要、步号都算。 */
 function stepMatches(step: TraceStep, needle: string, failedOnly: boolean): boolean {
   if (failedOnly && step.status !== "error") return false;
   if (!needle) return true;
@@ -459,7 +445,6 @@ function InspectSection({ label, text }: { label: string; text: string }): React
   );
 }
 
-/** 右侧详情面板：选中一步后看它的参数、返回、回复与耗时；历史回合没有原始内容就读摘要。 */
 function TraceInspector({ run, step, canLocate, onLocate, onClose }: { run: TraceRun; step: TraceStep; canLocate: boolean; onLocate: () => void; onClose: () => void }): ReactElement {
   const speed = step.kind === "model" && step.status === "ok" && step.outputTokens && step.ms && step.ms > 200
     ? Math.round(step.outputTokens / (step.ms / 1000))
