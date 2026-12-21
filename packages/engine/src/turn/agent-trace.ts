@@ -13,9 +13,9 @@ const RESULT_CHARS = 5_000;
 
 function clipMasked(text: string | undefined, max: number): string | undefined {
   if (!text) return undefined;
-  const clipped = text.length > max ? `${text.slice(0, max)}…` : text;
-  const masked = maskSecrets(clipped).text;
-  return masked || undefined;
+  const masked = maskSecrets(text).text;
+  const clipped = masked.length > max ? `${masked.slice(0, max)}…` : masked;
+  return clipped || undefined;
 }
 
 export function emitAgentTrace(step: Omit<AgentTracePayload, "seq" | "at">): void {
