@@ -72,6 +72,19 @@ describe("layoutTraceTimeline", () => {
     expect(layoutTraceTimeline([step({ kind: "turn", seq: 1, at: at(10), ms: 0 })])).toBeNull();
   });
 
+  it("多轮历史运行合成同一时间轴时，重复的 stepId 也得到唯一键", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "turn", seq: 1, at: at(10), ms: 1000, stepId: "journal-input" }),
+      step({ kind: "turn", seq: 2, at: at(20), ms: 1000, stepId: "journal-input" }),
+      step({ kind: "model", seq: 3, at: at(11), ms: 1000, stepId: "journal-model-1" }),
+      step({ kind: "model", seq: 4, at: at(21), ms: 1000, stepId: "journal-model-1" })
+    ]);
+    const keys = layout!.rows.flatMap((row) => row.blocks.map((block) => block.key));
+    expect(new Set(keys).size).toBe(4);
+    expect(keys).toContain("journal-input#1");
+    expect(keys).toContain("journal-model-1#1");
+  });
+
   it("时长文案按量级切", () => {
     expect(formatTraceDuration(240)).toBe("240ms");
     expect(formatTraceDuration(1500)).toBe("1.5s");

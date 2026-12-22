@@ -84,6 +84,14 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
   const virtualTotal = cursor;
   if (!Number.isFinite(virtualTotal) || virtualTotal <= 0) return null;
 
+  // 多轮历史运行会合成同一条时间轴，各轮固定 stepId 相同；同一次布局里给重复键补序号
+  const usedKeys = new Map<string, number>();
+  const keyOf = (step: TimelineStep): string => {
+    const base = traceStepKey(step);
+    const seen = usedKeys.get(base) ?? 0;
+    usedKeys.set(base, seen + 1);
+    return seen ? `${base}#${seen}` : base;
+  };
   const blockOf = (step: TimelineStep): TimelineBlock => {
     const from = virtualAt.get(begin(step)) ?? 0;
     const to = Math.max(from, virtualAt.get(at(step)) ?? from);
@@ -91,7 +99,7 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
     const widthPct = Math.max(MIN_WIDTH_PCT, Math.min(100, widthRaw));
     const leftPct = Math.max(0, Math.min(100 - widthPct, (from / virtualTotal) * 100));
     const text = widthPct >= TEXT_MIN_PCT ? formatTraceDuration(step.ms) : "";
-    return { key: traceStepKey(step), step, leftPct, widthPct, text };
+    return { key: keyOf(step), step, leftPct, widthPct, text };
   };
 
   const rows: TimelineRow[] = [];

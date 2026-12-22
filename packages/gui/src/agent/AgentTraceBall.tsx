@@ -425,7 +425,11 @@ function stepMatches(step: TraceStep, needle: string, failedOnly: boolean): bool
 }
 
 function InspectSection({ label, text }: { label: string; text: string }): ReactElement {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const flash = (next: "copied" | "failed"): void => {
+    setStatus(next);
+    window.setTimeout(() => setStatus("idle"), 1200);
+  };
   return (
     <section className="trace-inspect-section">
       <div className="trace-inspect-head">
@@ -434,11 +438,14 @@ function InspectSection({ label, text }: { label: string; text: string }): React
           type="button"
           className="trace-copy"
           onClick={() => {
-            void navigator.clipboard?.writeText(text).catch(() => undefined);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1200);
+            const clipboard = navigator.clipboard;
+            if (!clipboard) {
+              flash("failed");
+              return;
+            }
+            void clipboard.writeText(text).then(() => flash("copied"), () => flash("failed"));
           }}
-        >{copied ? "已复制" : "复制"}</button>
+        >{status === "copied" ? "已复制" : status === "failed" ? "复制失败" : "复制"}</button>
       </div>
       <pre className="trace-inspect-text">{text}</pre>
     </section>
