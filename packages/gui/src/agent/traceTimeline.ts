@@ -105,11 +105,17 @@ export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTime
     const leftPct = Math.max(0, Math.min(100 - widthPct, (from / virtualTotal) * 100));
     return { key: keyOf(step), step, leftPct, widthPct };
   };
+  // 输入轨只标「输入发生的时刻」（回合起点 at - ms）：宽度为 0，由样式画成 2px 刻度；
+  // 回合耗时不再铺满整条，避免整轮蓝条把模型/工具轨包在里面显得重叠（对齐 DSH 的输入轨）。
+  const markOf = (step: TimelineStep): TimelineBlock => {
+    const from = virtualAt.get(begin(step)) ?? 0;
+    const leftPct = Math.max(0, Math.min(100, (from / virtualTotal) * 100));
+    return { key: keyOf(step), step, leftPct, widthPct: 0 };
+  };
 
   const rows: TimelineRow[] = [];
-  // 回合步在「输入」轨上各画一小段：一整段的宽度只标出这次输入发生的时刻，不拉满整行（多轮时也不会互相盖住）
   const turns = steps.filter((step) => step.kind === "turn").sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
-  if (turns.length) rows.push({ kind: "turn", lane: 0, blocks: turns.map(blockOf) });
+  if (turns.length) rows.push({ kind: "turn", lane: 0, blocks: turns.map(markOf) });
 
   const byBegin = (left: TimelineStep, right: TimelineStep): number => at(left) - at(right);
   const models = steps.filter((step) => step.kind === "model").sort(byBegin);

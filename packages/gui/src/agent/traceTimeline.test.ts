@@ -70,7 +70,7 @@ describe("layoutTraceTimeline", () => {
     expect(model.blocks[1]!.widthPct).toBeCloseTo(50);
   });
 
-  it("回合步带整轮耗时后，轮内无 ms 的点步仍按真实时间落位", () => {
+  it("输入轨只标输入时刻：回合步落在起点且宽为 0，轮内模型无 ms 点仍按真实时间落位", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "turn", seq: 1, at: at(20), ms: 10000, stepId: "journal-input" }),
       step({ kind: "model", seq: 2, at: at(15), ms: undefined, stepId: "m-old" }),
@@ -78,8 +78,9 @@ describe("layoutTraceTimeline", () => {
     ]);
     const turns = layout!.rows.find((row) => row.kind === "turn")!;
     expect(turns.blocks[0]!.leftPct).toBeCloseTo(0);
-    expect(turns.blocks[0]!.widthPct).toBeCloseTo(50);
+    expect(turns.blocks[0]!.widthPct).toBe(0);
     expect(turns.blocks[1]!.leftPct).toBeCloseTo(50);
+    expect(turns.blocks[1]!.widthPct).toBe(0);
     const model = layout!.rows.find((row) => row.kind === "model")!.blocks[0]!;
     expect(model.leftPct).toBeCloseTo(25);
   });
