@@ -37,7 +37,7 @@ export const ASK_USER_TOOL_NAME = "ask_user";
 
 export const ASK_USER_DEFINITION: ToolDefinition = {
   name: ASK_USER_TOOL_NAME,
-  summary: "缺少目标或范围时向用户提问；一次只问一件事，答完可以再问。",
+  summary: "缺少目标或范围时向用户提问；单次只能提一个问题。",
   schema: {
     type: "object",
     properties: {
