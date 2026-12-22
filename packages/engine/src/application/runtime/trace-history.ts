@@ -198,15 +198,6 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
     steps.push({ repositoryId, runId, scene, seq: seq++, ...step });
   };
   const declineReason = declined ? text(declined.payload.reason, 400) : "";
-  push({
-    kind: "turn",
-    status,
-    stepId: "journal-input",
-    label: question ? text(question, 80) : generation ? "出题" : "开始处理",
-    ...(question || declineReason ? { detail: question || declineReason } : {}),
-    ...(provider ? { model: provider } : {}),
-    at: ordered[0].at
-  });
   // model 帧与 tool 帧按发生时刻统一交错——journal 的 tool 事件本来就带 occurred_at，
   // 分两组装配会把「模型 → 工具 → 模型 → …」还原成「所有模型 + 一整坨工具」，中间态全丢。
   const timed: { at: string; step: HistoryStep }[] = [];
@@ -271,6 +262,30 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
     if (step) timed.push({ at: occurredAt(event), step });
   }
   timed.sort((left, right) => left.at.localeCompare(right.at));
+  // 回合跨度取事件与各步起止的并集：输入轨用整轮耗时铺满，旧数据即使缺模型/工具耗时也不会塌成一个点
+  const times = ordered.map((event) => Date.parse(event.at)).filter(Number.isFinite);
+  let turnStart = times.length ? Math.min(...times) : 0;
+  let turnEnd = times.length ? Math.max(...times) : 0;
+  for (const item of timed) {
+    const end = Date.parse(item.at);
+    if (!Number.isFinite(end)) continue;
+    const begin = end - (item.step.ms ?? 0);
+    if (begin < turnStart) turnStart = begin;
+    if (end > turnEnd) turnEnd = end;
+  }
+  const turnSpanMs = times.length ? Math.max(0, turnEnd - turnStart) : 0;
+  const startedAt = times.length ? new Date(turnStart).toISOString() : ordered[0].at;
+  const endedAt = times.length ? new Date(turnEnd).toISOString() : ordered[ordered.length - 1].at;
+  push({
+    kind: "turn",
+    status,
+    stepId: "journal-input",
+    label: question ? text(question, 80) : generation ? "出题" : "开始处理",
+    ...(question || declineReason ? { detail: question || declineReason } : {}),
+    ...(provider ? { model: provider } : {}),
+    at: endedAt,
+    ...(turnSpanMs > 0 ? { ms: turnSpanMs } : {})
+  });
   for (const item of timed) push({ ...item.step, at: item.at });
 
   return {
@@ -279,8 +294,8 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
     ...(threadId ? { threadId } : {}),
     ...(generated && typeof generated.payload.title === "string" && generated.payload.title.trim() ? { title: generated.payload.title.trim() } : {}),
     status,
-    startedAt: ordered[0].at,
-    endedAt: ordered[ordered.length - 1].at,
+    startedAt,
+    endedAt,
     ...(parts.length ? { summary: parts.join(" · ") } : {}),
     steps
   };

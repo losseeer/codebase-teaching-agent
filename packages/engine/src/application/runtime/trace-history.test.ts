@@ -73,6 +73,18 @@ describe("轨迹步的耗时（时间轴宽度）", () => {
     expect(run!.steps.map((step) => `${step.kind}:${step.stepId ?? ""}`)).toEqual(["turn:journal-input", "model:m1", "tool:e-read", "model:m2"]);
   });
 
+  it("旧数据缺耗时：回合步按首末事件补整轮跨度，旧轨迹不塌成一个点", () => {
+    const start: JournalEvent = { ...event("e-egress", "code_egress", { scene: "teaching.turn", path: "a.ts", chars: 10 }, "trace-1"), at: "2026-11-15T12:00:00.000Z" };
+    const read = event("e-read", "file_read", { path: "a.ts", occurred_at: "2026-11-15T12:00:02.000Z" }, "trace-1");
+    const turn: JournalEvent = { ...event("e-turn", "turn_text", { scene: "teach", question: "问", answer: "答" }, "trace-1"), at: "2026-11-15T12:00:05.000Z" };
+    const [run] = buildTraceHistory([start, read, turn], "repo_1", 20).runs;
+    const turnStep = run!.steps.find((step) => step.kind === "turn")!;
+    expect(turnStep.at).toBe("2026-11-15T12:00:05.000Z");
+    expect(turnStep.ms).toBe(5000);
+    expect(run!.startedAt).toBe("2026-11-15T12:00:00.000Z");
+    expect(run!.endedAt).toBe("2026-11-15T12:00:05.000Z");
+  });
+
   it("失败与中止的模型调用按 outcome 还原状态", () => {
     const failed = event("e-m1", "model_call", { scene: "teach", step_id: "m1", round: 1, ms: 500, outcome: "error" }, "trace-1");
     const aborted = event("e-m2", "model_call", { scene: "teach", step_id: "m2", round: 1, ms: 300, outcome: "aborted" }, "trace-1");

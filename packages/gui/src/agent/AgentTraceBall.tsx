@@ -157,8 +157,12 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
     }, 90);
   };
   const visibleGeneration = shownGenerations.find((run) => run.runId === generationId) ?? shownGenerations.find((run) => run.status === "running") ?? shownGenerations[0];
-  // 同一会话合成一条流水；轮次按原会话顺序编号
-  const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort((a, b) => a.at.localeCompare(b.at));
+  // 同一会话合成一条流水；轮次按原会话顺序编号。步按开始时刻排序，turn 步（at 为结束、ms 为整轮跨度）才能排在轮首
+  const beginMs = (step: TraceStep): number => {
+    const end = Date.parse(step.at);
+    return Number.isFinite(end) ? end - (step.ms ?? 0) : 0;
+  };
+  const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort((a, b) => beginMs(a) - beginMs(b) || a.at.localeCompare(b.at));
   const sessionSteps = shownChat.flatMap(stepsOfRun);
   const roundOf = new Map(chatRuns.map((run, index) => [run.runId, index + 1]));
   // 时间轴胶囊只带 step：反查所属运行再跳行
@@ -345,7 +349,11 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
 }
 
 function RunView({ run, selectedKey, onSelect }: { run: TraceRun; selectedKey?: string | null; onSelect: (run: TraceRun, step: TraceStep) => void }): ReactElement {
-  const steps = [...run.steps].sort((a, b) => a.at.localeCompare(b.at));
+  const beginMs = (step: TraceStep): number => {
+    const end = Date.parse(step.at);
+    return Number.isFinite(end) ? end - (step.ms ?? 0) : 0;
+  };
+  const steps = [...run.steps].sort((a, b) => beginMs(a) - beginMs(b) || a.at.localeCompare(b.at));
   return (
     <>
       <div className="trace-run-head">

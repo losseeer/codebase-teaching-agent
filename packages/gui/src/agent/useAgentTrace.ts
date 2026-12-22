@@ -60,7 +60,16 @@ function applyTrace(runs: TraceRun[], step: AgentTracePayload): TraceRun[] {
   }
   const run = runs[index];
   const next: TraceRun = step.kind === "turn"
-    ? { ...run, status: statusOf(step.status), endedAt: step.at, summary: step.detail, steps: run.steps.map((item): TraceStep => item.status === "start" ? { ...item, status: step.status } : item) }
+    ? {
+        ...run,
+        status: statusOf(step.status),
+        endedAt: step.at,
+        summary: step.detail,
+        // 回合结束帧带整轮耗时：把 turn 步的 at 改成结束时刻并补 ms，输入轨才能按整轮跨度铺满
+        steps: run.steps.map((item): TraceStep => item.status === "start"
+          ? { ...item, status: step.status, ...(item.kind === "turn" ? { at: step.at, ...(step.ms !== undefined ? { ms: step.ms } : {}) } : {}) }
+          : item)
+      }
     : mergeStep(run, step);
   const copy = [...runs];
   copy[index] = next;

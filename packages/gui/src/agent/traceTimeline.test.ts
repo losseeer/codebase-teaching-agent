@@ -68,6 +68,20 @@ describe("layoutTraceTimeline", () => {
     expect(model.blocks[1]!.widthPct).toBeCloseTo(50);
   });
 
+  it("回合步带整轮耗时后，轮内无 ms 的点步仍按真实时间落位", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "turn", seq: 1, at: at(20), ms: 10000, stepId: "journal-input" }),
+      step({ kind: "model", seq: 2, at: at(15), ms: undefined, stepId: "m-old" }),
+      step({ kind: "turn", seq: 3, at: at(30), ms: 10000, stepId: "journal-input" })
+    ]);
+    const turns = layout!.rows.find((row) => row.kind === "turn")!;
+    expect(turns.blocks[0]!.leftPct).toBeCloseTo(0);
+    expect(turns.blocks[0]!.widthPct).toBeCloseTo(50);
+    expect(turns.blocks[1]!.leftPct).toBeCloseTo(50);
+    const model = layout!.rows.find((row) => row.kind === "model")!.blocks[0]!;
+    expect(model.leftPct).toBeCloseTo(25);
+  });
+
   it("全是点状步（无 ms）时仍按折叠空档铺开", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "turn", seq: 1, at: at(10), ms: undefined }),
