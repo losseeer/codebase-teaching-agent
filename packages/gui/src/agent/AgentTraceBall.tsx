@@ -10,7 +10,7 @@ import { useAgentSurface } from "./useAgentSurface";
 import { useAgentTrace, type TraceRun, type TraceStep } from "./useAgentTrace";
 import { inScope } from "./traceScope";
 import { useTraceHistory } from "./useTraceHistory";
-import { formatTraceDuration, layoutTraceTimeline, timelineContentPx, traceStepKey } from "./traceTimeline";
+import { formatTraceDuration, layoutTraceTimeline, traceStepKey } from "./traceTimeline";
 
 const SCENE_LABEL: Record<string, string> = { "teaching.turn": "代码问答", "map.chat": "架构全景", "practice.chat": "练习答疑", "practice.generate": "出题" };
 const SCOPE_LABEL: Record<AgentScope, string> = { map: "架构全景", teaching: "代码问答", practice: "练习" };
@@ -332,10 +332,10 @@ function kindLabel(step: TraceStep): string {
 
 const TIMELINE_ORDER: TraceStep["kind"][] = ["turn", "model", "tool"];
 
-/** 步级时间轴（对齐 DSH）：三轨都是等大小圆角块，每条轨一行，挨得近的块顺推不叠一起；点块跳到那一步。 */
+/** 步级时间轴（对齐 DSH）：三轨都是等大小圆角块，按事件顺序排进槽位流（不按耗时拉长），挨着但不重叠也不留大片空白；点块跳到那一步。 */
 function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: TraceStep) => void }): ReactElement | null {
   const layout = useMemo(() => layoutTraceTimeline(steps), [steps]);
-  const contentPx = layout ? timelineContentPx(layout.displayMs) : 0;
+  const contentPx = layout ? layout.contentPx : 0;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [pan, setPan] = useState({ left: 0, view: 0, content: 0 });
   useEffect(() => {
@@ -392,7 +392,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
                   {row.blocks.map((block) => {
                     const hint = `${TIMELINE_LABEL[kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
                     const className = `trace-timeline-block ${kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
-                    const style = { left: `${block.leftPct}%` };
+                    const style = { left: `${block.leftPx}px` };
                     return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)} />;
                   })}
                 </span>
