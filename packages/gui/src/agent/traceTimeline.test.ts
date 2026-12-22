@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTraceDuration, layoutTraceTimeline, type TimelineStep } from "./traceTimeline";
+import { formatTraceDuration, layoutTraceTimeline, timelineContentPx, type TimelineStep } from "./traceTimeline";
 
 const at = (second: number): string => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
 const step = (patch: Partial<TimelineStep> & { kind: TimelineStep["kind"]; seq: number }): TimelineStep => ({
@@ -126,5 +126,14 @@ describe("layoutTraceTimeline", () => {
     expect(formatTraceDuration(240)).toBe("240ms");
     expect(formatTraceDuration(1500)).toBe("1.5s");
     expect(formatTraceDuration(75_000)).toBe("1m15s");
+  });
+});
+
+describe("timelineContentPx（横向滚动的内容宽度）", () => {
+  it("按每秒 8px 展开：449 秒约 3.6k px；很长也不封顶、极短向下取整为 0 由样式铺满", () => {
+    expect(timelineContentPx(449_000)).toBe(3592);
+    expect(timelineContentPx(10_000)).toBe(80);
+    expect(timelineContentPx(1_800_000)).toBe(14_400);
+    expect(timelineContentPx(0)).toBe(0);
   });
 });

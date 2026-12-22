@@ -25,6 +25,12 @@ export interface TraceTimelineLayout {
 /** 只有点状步（历史回放没有 ms）时，相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
 const IDLE_GAP_CAP_MS = 8_000;
 
+/** 横向展开比例：每秒占多少像素；内容不够一屏时由样式铺满，不出现滚动条。 */
+export const TIMELINE_PX_PER_SECOND = 8;
+export function timelineContentPx(displayMs: number): number {
+  return Math.max(0, Math.round((displayMs / 1000) * TIMELINE_PX_PER_SECOND));
+}
+
 export function formatTraceDuration(ms?: number): string {
   if (ms === undefined || !Number.isFinite(ms)) return "";
   if (ms < 1000) return `${Math.round(ms)}ms`;
