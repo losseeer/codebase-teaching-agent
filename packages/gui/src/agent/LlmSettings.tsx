@@ -544,16 +544,12 @@ function SecretSetting({ saved, placeholder, disabled, onSave, onClear }: { save
 }
 
 function ProfileOption({ item, active }: { item: LlmProfileView; active: boolean }): ReactElement {
-  const price = item.inputUsdPerMillion || item.outputUsdPerMillion
-    ? `${item.inputUsdPerMillion || "-"} / ${item.outputUsdPerMillion || "-"} 每百万`
-    : "单价未配";
   return (
     <span className="profile-row">
       <span className="profile-row-main">
         <span className="profile-row-name">{item.name}</span>
         <span className="profile-row-model">{item.model || "Auto"}</span>
       </span>
-      <span className="profile-row-price">{price}</span>
       {active ? <span className="profile-row-check" aria-hidden>✓</span> : null}
     </span>
   );

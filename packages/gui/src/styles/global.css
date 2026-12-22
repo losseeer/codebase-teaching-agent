@@ -357,7 +357,6 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .profile-row-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .profile-row-name { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-row-model { font-size: var(--fs-11); color: var(--ink-2); font-family: var(--font-mono); }
-.profile-row-price { font-size: var(--fs-11); color: var(--ink-3); flex: none; }
 .profile-row-check { color: var(--brand-700); font-weight: 700; flex: none; }
 
 /* LLM 配置切换栏：下拉 + 另存为 + 删除 */
