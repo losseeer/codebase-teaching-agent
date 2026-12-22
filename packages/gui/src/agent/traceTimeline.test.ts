@@ -55,7 +55,7 @@ describe("layoutTraceTimeline", () => {
     expect(turn.blocks[0]!.leftPct).toBeLessThan(turn.blocks[1]!.leftPct);
   });
 
-  it("跨天会话：空档折叠成一截，总时长只算活跃段", () => {
+  it("非活跃空档不占横轴宽度：有耗时步时紧密排满", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "model", seq: 1, at: at(10), ms: 10000 }),
       step({ kind: "model", seq: 2, at: at(3610), ms: 10000 })
@@ -63,8 +63,20 @@ describe("layoutTraceTimeline", () => {
     expect(layout!.displayMs, "总时长只算活跃段，不是跨天的真实跨度").toBe(20000);
     const model = layout!.rows.find((row) => row.kind === "model")!;
     expect(model.blocks[0]!.leftPct).toBeCloseTo(0);
-    expect(model.blocks[0]!.widthPct).toBeCloseTo(35.7, 0);
-    expect(model.blocks[1]!.leftPct).toBeCloseTo(64.3, 0);
+    expect(model.blocks[0]!.widthPct).toBeCloseTo(50);
+    expect(model.blocks[1]!.leftPct).toBeCloseTo(50);
+    expect(model.blocks[1]!.widthPct).toBeCloseTo(50);
+  });
+
+  it("全是点状步（无 ms）时仍按折叠空档铺开", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "turn", seq: 1, at: at(10), ms: undefined }),
+      step({ kind: "turn", seq: 2, at: at(3610), ms: undefined })
+    ]);
+    expect(layout).not.toBeNull();
+    const turn = layout!.rows.find((row) => row.kind === "turn")!;
+    expect(turn.blocks[0]!.leftPct).toBeCloseTo(0);
+    expect(turn.blocks[1]!.leftPct).toBeGreaterThan(90);
   });
 
   it("跨度为 0 或没有步时返回 null", () => {

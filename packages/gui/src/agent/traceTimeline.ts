@@ -26,7 +26,7 @@ export interface TraceTimelineLayout {
 
 const MIN_WIDTH_PCT = 0.9;
 const TEXT_MIN_PCT = 6;
-/** 相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
+/** 只有点状步（历史回放没有 ms）时，相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
 const IDLE_GAP_CAP_MS = 8_000;
 
 export function formatTraceDuration(ms?: number): string {
@@ -71,6 +71,8 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
 
   const points = [...new Set(steps.flatMap((step) => [begin(step), at(step)]))].filter(Number.isFinite).sort((left, right) => left - right);
   if (points.length < 2) return null;
+  // 有耗时步时横轴只铺活跃段，非活跃空档不占宽度；全是点状步时退回按折叠空档排布
+  const hasDurations = activeMs > 0;
   const virtualAt = new Map<number, number>();
   let cursor = 0;
   virtualAt.set(points[0]!, 0);
@@ -78,7 +80,7 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
     const previous = points[index - 1]!;
     const point = points[index]!;
     const gap = point - previous;
-    cursor += inActive(previous, point) ? gap : Math.min(gap, IDLE_GAP_CAP_MS);
+    cursor += inActive(previous, point) ? gap : hasDurations ? 0 : Math.min(gap, IDLE_GAP_CAP_MS);
     virtualAt.set(point, cursor);
   }
   const virtualTotal = cursor;
