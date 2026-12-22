@@ -6,7 +6,7 @@ import { defaultTutorSettings, policyFor, validateSettings } from "@codebase-tut
 import { searchCorpusFor, turnBudgetGuard } from "../orchestration/paid-turn.js";
 import { externalAndSkills, recheckTurn } from "../orchestration/scoped-turn.js";
 import { turnCheckpointChannel } from "../runtime/turn-checkpoint.js";
-import { auditsFromResult, mcpCallPayload, recordUnfinishedTurn } from "../runtime/turn-audit.js";
+import { auditsFromResult, mcpCallPayload, modelCallPayload, recordUnfinishedTurn } from "../runtime/turn-audit.js";
 import { locateThread } from "../orchestration/threads.js";
 import { persistTeachingTurn, resolveTeachingState } from "../orchestration/teaching-turn.js";
 import { threadJournalPayload } from "../orchestration/threads.js";
@@ -172,6 +172,7 @@ export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmP
   const { repository, session, scope, question } = turn;
   // 与架构全景同一条读取快照：静态产物查询（query_facts）走 pin 住的库，回合结束即释放
   const overlayDatabase = repository.handle.pin();
+  const journal = repository.audit;
   const outcome = await respondWithProvider(session, scope, question, provider, undefined, repository.path, {
     learnerSnapshot: turn.learnerSnapshot,
     profile: turn.profile,
@@ -182,6 +183,7 @@ export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmP
     checkpoint: turnCheckpointChannel({ repositoryPath: repository.path, threadId: session.id, scene: "teaching.turn" }),
     budgetGuard: turnBudgetGuard(repository.handle),
     trace: { repositoryId: repository.index.repositoryId, threadId: session.id, prompt: question },
+    onModelCall: (call) => journal.append("model_call", modelCallPayload(call), session.id),
     onProgress: (progress) => stream.send({ type: "progress", payload: progress }),
     ...(await externalAndSkills(lightLlm())),
     ...(stream.signal ? { signal: stream.signal } : {})
@@ -191,7 +193,6 @@ export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmP
     recordUnfinishedTurn({ repositoryPath: repository.path, repositoryId: repository.index.repositoryId, scene: "teach", provider: provider.modelVersion, outcome: "aborted", threadId: outcome.session.id, audits: auditsFromResult(outcome) });
     throw new LlmAbortedError();
   }
-  const journal = repository.audit;
   // 复检先于落库与回放，正文三处同源
   outcome.assistant.content = recheckTurn({
     repository,

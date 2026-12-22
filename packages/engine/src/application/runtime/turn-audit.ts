@@ -5,7 +5,7 @@ import { dedupeFileReads, type FileReadRecord, fileReadAuditPayload } from "../.
 import type { LlmUsage } from "../port/llm-provider.js";
 import type { AuditSink } from "../port/audit-sink.js";
 import { codeSearchAuditPayload, type CodeSearchRecord } from "../../source/search-code.js";
-import { toolLoopAuditsOf, type ToolLoopAudits } from "../../source/tool-loop.js";
+import { toolLoopAuditsOf, type ModelCallRecord, type ToolLoopAudits } from "../../source/tool-loop.js";
 import { skillReadAuditPayload } from "../../source/tools/types.js";
 import type { McpCallAudit } from "@codebase-tutor/domain";
 
@@ -24,6 +24,29 @@ function appendUsage(journal: AuditSink, input: { provider: string; scene: TurnS
 /** `mcp_call` 一行的形状。 */
 export function mcpCallPayload(call: McpCallAudit): Record<string, string | number | boolean | null> {
   return { server: call.server, tool: call.tool, args_chars: call.argsChars, args_hash: call.argsHash, result_chars: call.resultChars, masked: call.masked, ok: call.ok, ms: call.ms, ...(call.error ? { error: call.error } : {}), ...(call.occurredAt ? { occurred_at: call.occurredAt } : {}) };
+}
+
+/** 模型侧 scene 与 journal 回合 scene 词表不同，落盘统一用 journal 词表。 */
+const JOURNAL_SCENE: Record<string, string> = {
+  "teaching.turn": "teach",
+  "map.chat": "map_chat",
+  "practice.chat": "practice_chat"
+};
+
+/** `model_call` 一行的形状：只记耗时与读数，不记正文。 */
+export function modelCallPayload(call: ModelCallRecord): Record<string, string | number | boolean | null> {
+  const scene = call.scene ? JOURNAL_SCENE[call.scene] ?? call.scene : undefined;
+  return {
+    ...(scene ? { scene } : {}),
+    step_id: call.stepId,
+    round: call.round,
+    ms: call.ms,
+    outcome: call.outcome,
+    ...(call.finishReason ? { finish_reason: call.finishReason } : {}),
+    ...(call.toolCalls === undefined ? {} : { tool_calls: call.toolCalls }),
+    ...(call.inputTokens === undefined ? {} : { input_tokens: call.inputTokens }),
+    ...(call.outputTokens === undefined ? {} : { output_tokens: call.outputTokens })
+  };
 }
 
 /** 回合返回值里那几组审计的形状；字段缺失时补空数组。 */

@@ -54,7 +54,7 @@ function sceneOf(events: readonly JournalEvent[]): string | undefined {
 function isTurnEvent(event: JournalEvent): boolean {
   if (GENERATION_EVENTS.has(event.type)) return true;
   if (event.type === "turn_text" || event.type === "turn_aborted") return true;
-  if (event.type === "loop_round" || event.type === "turn_context" || event.type === "token_usage") {
+  if (event.type === "loop_round" || event.type === "turn_context" || event.type === "token_usage" || event.type === "model_call") {
     return typeof event.payload.scene === "string" && Boolean(SCENE_MAP[event.payload.scene]);
   }
   return false;
@@ -207,29 +207,65 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
     ...(provider ? { model: provider } : {}),
     at: ordered[0].at
   });
-  const modelSteps = replayed.length ? replayed : usage ? [{ at: usage.at }] : [];
   // model 帧与 tool 帧按发生时刻统一交错——journal 的 tool 事件本来就带 occurred_at，
   // 分两组装配会把「模型 → 工具 → 模型 → …」还原成「所有模型 + 一整坨工具」，中间态全丢。
   const timed: { at: string; step: HistoryStep }[] = [];
-  modelSteps.forEach((item, index) => {
-    timed.push({
-      at: item.at,
-      step: {
-        kind: "model",
-        status: "ok",
-        stepId: item.stepId ?? (replayed.length ? `journal-model-${index + 1}` : "journal-model"),
-        // 分段产出的帧用段名做标签（出题面 / 写代码 / 写测试），跟实时轨迹一致。
-        label: item.stage ? EXERCISE_SEGMENT_ACTIVE[item.stage] : item.reply ? "模型回复" : item.detail ? "调用工具" : "模型回复",
-        ...(item.reply ? { reply: item.reply } : {}),
-        ...(item.detail ? { detail: item.detail } : {}),
-        ...(item.finishReason ? { finishReason: item.finishReason } : {}),
-        ...(item.ms !== undefined ? { ms: item.ms } : {}),
-        ...(provider ? { model: provider } : {}),
-        ...(showTokens && inputTokens !== undefined ? { inputTokens } : {}),
-        ...(showTokens && outputTokens !== undefined ? { outputTokens } : {})
-      }
+  const modelCalls = ordered.filter((event) => event.type === "model_call");
+  if (modelCalls.length) {
+    // 每次模型调用一行，逐条还原；只有最后一条成功回复挂上最终答复正文
+    modelCalls.forEach((event, index) => {
+      const p = event.payload;
+      const outcome = text(p.outcome, 10);
+      const status: "ok" | "error" | "aborted" = outcome === "error" ? "error" : outcome === "aborted" ? "aborted" : "ok";
+      const toolCalls = num(p.tool_calls) ?? 0;
+      const ms = num(p.ms);
+      const round = num(p.round);
+      const callInput = num(p.input_tokens);
+      const callOutput = num(p.output_tokens);
+      const finishReason = typeof p.finish_reason === "string" ? p.finish_reason : undefined;
+      const last = index === modelCalls.length - 1;
+      const reply = last && status === "ok" && answer ? `${answer}${turnText?.payload.answer_truncated === true ? "…" : ""}` : undefined;
+      const detail = status === "error" ? "模型调用失败" : status === "aborted" ? "已停止" : toolCalls > 0 ? `本轮调用 ${toolCalls} 个工具` : undefined;
+      timed.push({
+        at: event.at,
+        step: {
+          kind: "model",
+          status,
+          stepId: text(p.step_id, 80) || `journal-model-${index + 1}`,
+          label: status === "error" ? "模型调用失败" : status === "aborted" ? "已停止" : toolCalls > 0 ? "调用工具" : "模型回复",
+          ...(reply ? { reply } : {}),
+          ...(detail ? { detail } : {}),
+          ...(finishReason ? { finishReason } : {}),
+          ...(ms !== undefined ? { ms } : {}),
+          ...(round !== undefined ? { round } : {}),
+          ...(provider ? { model: provider } : {}),
+          ...(callInput !== undefined ? { inputTokens: callInput } : {}),
+          ...(callOutput !== undefined ? { outputTokens: callOutput } : {})
+        }
+      });
     });
-  });
+  } else {
+    const modelSteps = replayed.length ? replayed : usage ? [{ at: usage.at }] : [];
+    modelSteps.forEach((item, index) => {
+      timed.push({
+        at: item.at,
+        step: {
+          kind: "model",
+          status: "ok",
+          stepId: item.stepId ?? (replayed.length ? `journal-model-${index + 1}` : "journal-model"),
+          // 分段产出的帧用段名做标签（出题面 / 写代码 / 写测试），跟实时轨迹一致。
+          label: item.stage ? EXERCISE_SEGMENT_ACTIVE[item.stage] : item.reply ? "模型回复" : item.detail ? "调用工具" : "模型回复",
+          ...(item.reply ? { reply: item.reply } : {}),
+          ...(item.detail ? { detail: item.detail } : {}),
+          ...(item.finishReason ? { finishReason: item.finishReason } : {}),
+          ...(item.ms !== undefined ? { ms: item.ms } : {}),
+          ...(provider ? { model: provider } : {}),
+          ...(showTokens && inputTokens !== undefined ? { inputTokens } : {}),
+          ...(showTokens && outputTokens !== undefined ? { outputTokens } : {})
+        }
+      });
+    });
+  }
   for (const event of ordered) {
     const step = toolStep(event);
     if (step) timed.push({ at: occurredAt(event), step });

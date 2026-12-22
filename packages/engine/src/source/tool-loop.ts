@@ -50,6 +50,8 @@ export interface ReadToolLoopInput {
   maxRounds?: number;
   onProgress?: (progress: ReadToolProgress) => void;
   onTrace?: (step: ToolTraceStep) => void;
+  /** 每次模型调用结束（成功、失败、中止）回调一条，供审计线记录耗时。 */
+  onModelCall?: (call: ModelCallRecord) => void;
   /** 每轮工具跑完后拼在最后一条工具结果末尾交给模型的进度条。 */
   budgetBrief?: (state: { round: number; maxRounds: number; filesRead: number; newFiles: number; newPaths: string[] }) => string | undefined;
   /** 场景标签，透传给每一轮 LLM 调用。 */
@@ -71,6 +73,19 @@ export interface ReadToolLoopInput {
   budgetGuard?: () => string | undefined;
   /** 到上限时中断本轮并保留检查点。 */
   interruptAtLimit?: boolean;
+}
+
+/** 一次模型调用的耗时与结果摘要；写进 journal 供轨迹回放。 */
+export interface ModelCallRecord {
+  scene?: string;
+  stepId: string;
+  round: number;
+  ms: number;
+  outcome: "ok" | "error" | "aborted";
+  finishReason?: string;
+  toolCalls?: number;
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 /** 随异常带出的工具调用与用量记录。 */
@@ -262,11 +277,18 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
         ? { ...args, toolChoice: "required" }
         : args;
       const result = await provider.complete(effectiveArgs);
-      lastModelMs = Date.now() - startedAt;
+      const ms = Date.now() - startedAt;
+      lastModelMs = ms;
       const calls = result.toolCalls ?? [];
+      input.onModelCall?.({
+        ...(input.scene ? { scene: input.scene } : {}),
+        stepId, round, ms, outcome: "ok", toolCalls: calls.length,
+        ...(result.finishReason ? { finishReason: result.finishReason } : {}),
+        ...(result.usage ? { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens } : {})
+      });
       input.onTrace?.({
         kind: "model", status: "ok", stepId, label: result.text ? "模型回复" : calls.length ? "调用工具" : "模型回复", round, model: provider.modelVersion,
-        ms: Date.now() - startedAt,
+        ms,
         ...(result.text ? { reply: result.text } : {}),
         ...(calls.length ? { detail: callsDetail(calls) } : {}),
         ...(result.usage ? { inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens } : {}),
@@ -274,7 +296,12 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
       });
       return result;
     } catch (error) {
-      input.onTrace?.({ kind: "model", status: "error", stepId, label: "模型调用失败", round, model: provider.modelVersion, ms: Date.now() - startedAt, ...(error instanceof Error ? { detail: error.message } : {}) });
+      const ms = Date.now() - startedAt;
+      input.onModelCall?.({
+        ...(input.scene ? { scene: input.scene } : {}),
+        stepId, round, ms, outcome: isLlmAborted(error) || input.signal?.aborted ? "aborted" : "error"
+      });
+      input.onTrace?.({ kind: "model", status: "error", stepId, label: "模型调用失败", round, model: provider.modelVersion, ms, ...(error instanceof Error ? { detail: error.message } : {}) });
       throw error;
     }
   };

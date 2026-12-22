@@ -4,7 +4,7 @@ import type { McpCallAudit, RepositoryAnalysis, RepositoryIndex } from "@codebas
 import type { LlmCompletion, LlmCompletionInput, LlmMessage, LlmProvider, LlmTool } from "../application/port/llm-provider.js";
 import { LlmAbortedError } from "../application/port/llm-provider.js";
 import { buildSearchCorpus } from "./search-code.js";
-import { TOOL_CONTEXT_KEEP_ROUNDS, compactTurnContext, completeWithReadTool, withSkillsBrief, toolLoopAuditsOf, type ReadToolLoopInput, type TurnCheckpointChannel, type TurnLoopState } from "./tool-loop.js";
+import { TOOL_CONTEXT_KEEP_ROUNDS, compactTurnContext, completeWithReadTool, withSkillsBrief, toolLoopAuditsOf, type ModelCallRecord, type ReadToolLoopInput, type TurnCheckpointChannel, type TurnLoopState } from "./tool-loop.js";
 import type { ReadToolProgress, ToolDefinition, ToolTraceStep } from "./tools/types.js";
 import { toLlmTool } from "./tools/types.js";
 
@@ -221,6 +221,41 @@ describe("completeWithReadTool 的用量汇总", () => {
     ]);
     const result = await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 2 });
     expect(result.usage).toEqual({ inputTokens: 17_000, outputTokens: 30, promptCacheHitTokens: 15_000 });
+  });
+});
+
+describe("completeWithReadTool 的逐次模型调用记录", () => {
+  it("每次模型调用回调一条：步号、轮次、结果、工具数、用量与耗时", async () => {
+    const { provider } = scriptedProvider([
+      readCall("c1", "read-file.ts"),
+      { text: "答完了。", usage: { inputTokens: 30, outputTokens: 5 }, finishReason: "stop" }
+    ]);
+    const calls: ModelCallRecord[] = [];
+    await runLoop({ provider, repoPath, system: "s", user: "u", maxTokens: 700, temperature: 0, maxRounds: 3, scene: "map.chat", onModelCall: (call) => calls.push(call) });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ scene: "map.chat", stepId: "m1", round: 1, outcome: "ok", toolCalls: 1, finishReason: "tool_calls", inputTokens: 100, outputTokens: 10 });
+    expect(calls[1]).toMatchObject({ scene: "map.chat", stepId: "m2", round: 2, outcome: "ok", toolCalls: 0, finishReason: "stop", inputTokens: 30, outputTokens: 5 });
+    expect(calls.every((call) => typeof call.ms === "number" && call.ms >= 0)).toBe(true);
+  });
+
+  it("调用失败与中止各记一条对应 outcome", async () => {
+    const failed: ModelCallRecord[] = [];
+    await runLoop({
+      provider: { name: "scripted", modelVersion: "scripted:v1", complete: async () => { throw new Error("端点 500"); } },
+      repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2,
+      onModelCall: (call) => failed.push(call)
+    }).catch(() => undefined);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ stepId: "m1", round: 1, outcome: "error" });
+
+    const aborted: ModelCallRecord[] = [];
+    await runLoop({
+      provider: { name: "scripted", modelVersion: "scripted:v1", complete: async () => { throw new LlmAbortedError(); } },
+      repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2,
+      onModelCall: (call) => aborted.push(call)
+    }).catch(() => undefined);
+    expect(aborted).toHaveLength(1);
+    expect(aborted[0]).toMatchObject({ stepId: "m1", round: 1, outcome: "aborted" });
   });
 });
 

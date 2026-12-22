@@ -26,6 +26,8 @@ export type JournalEventType =
   | "skill_read"
   /** 回合文本落盘：scene(teach|map_chat|practice_chat) + question/answer 双边原文，各截 2000 字带 *_truncated；永久追加、无 TTL。 */
   | "turn_text"
+  /** 一次模型调用一行：scene + step_id + round + ms + outcome(ok|error|aborted) + finish_reason + tool_calls + input_tokens/output_tokens；不记正文，供轨迹回放还原每次调用。 */
+  | "model_call"
   /** 运行期不变量复检，一回合一条、合格也记：scene + applicable + failed + evidence；判据与离线 `eval:quality` 共用同一函数。 */
   | "turn_invariant"
   /** 回合内向用户提问的结局，一回合最多一条：scene + facet(goal|range|null) + outcome(asked|refused|claimed|discarded) + options + tool_call_id + reason。 */
@@ -67,7 +69,7 @@ export const ENGINE_JOURNAL_EVENTS = [
   "exercise_result",
   "exercise_declined", "exercise_aborted", "exercise_generated", "exercise_started", "exercise_anchor", "exercise_model_reply", "token_usage", "file_read", "code_search",
   "mcp_call", "skill_read",
-  "turn_text", "turn_invariant", "turn_asked", "loop_round", "turn_context", "turn_aborted", "exercise_run",
+  "turn_text", "model_call", "turn_invariant", "turn_asked", "loop_round", "turn_context", "turn_aborted", "exercise_run",
   "session_created", "session_deleted", "code_egress",
   "diagram_created", "diagram_edited", "diagram_renamed", "diagram_deleted", "diagram_restored",
   "message_deleted",

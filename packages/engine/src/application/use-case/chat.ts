@@ -7,7 +7,7 @@ import { LlmAbortedError } from "../port/llm-provider.js";
 import { factsToolFor, setDiagramToolFor } from "../../infrastructure/canvas-tools.js";
 import { searchCorpusFor, turnBudgetGuard } from "../orchestration/paid-turn.js";
 import { turnCheckpointChannel } from "../runtime/turn-checkpoint.js";
-import { auditsFromResult, recordUnfinishedTurn } from "../runtime/turn-audit.js";
+import { auditsFromResult, modelCallPayload, recordUnfinishedTurn } from "../runtime/turn-audit.js";
 import { dedupeFileReads, fileReadAuditPayload } from "../../source/read-file.js";
 import { skillReadAuditPayload } from "../../source/tools/types.js";
 import { abortTurn } from "../runtime/turn-registry.js";
@@ -119,6 +119,7 @@ export async function runMapChat(
         : askGiven ? { ask: { facets: ["range", "goal"] as AskFacet[] } } : {}),
       threadId: turn.threadId,
       trace: { repositoryId: repository.index.repositoryId, ...(turn.threadId ? { threadId: turn.threadId } : {}), prompt: turn.question },
+      onModelCall: (call) => threadJournal.append("model_call", modelCallPayload(call), turn.threadId),
       onProgress: (progress: MapChatProgress) => stream.send(progress),
       diagram: setDiagramToolFor(repository, overlayDatabase, turn.threadId, input.diagramId, (diagram) => { writtenDiagram = diagram; }),
       facts: factsToolFor(repository, overlayDatabase),
@@ -194,11 +195,13 @@ export async function runPracticeChat(repositoryId: string, turn: PracticeTurn, 
   if (!repository) throw new Error(REPOSITORY_NOT_MOUNTED);
   // 答疑除文件读取外只开技能；与能力清单共用同一份计划。
   const skills = PRACTICE_FACE_PLAN.chat.skills ? skillsForTurn() : undefined;
+  const journal = repository.audit;
   const result = await practiceChat({
     profile: profileStore.profileForPrompt(),
     repoPath: repository.path, exercise: turn.exercise, content: turn.question, history: turn.history, provider, explainMode: turn.explainMode,
     ...(turn.threadId ? { threadId: turn.threadId } : {}),
     trace: { repositoryId: repository.index.repositoryId, ...(turn.threadId ? { threadId: turn.threadId } : {}), prompt: turn.question },
+    onModelCall: (call) => journal.append("model_call", modelCallPayload(call), turn.threadId),
     ...(skills ? { skills } : {}),
     onProgress: (progress: MapChatProgress) => stream.send(progress),
     ...(stream.signal ? { signal: stream.signal } : {})
@@ -207,7 +210,6 @@ export async function runPracticeChat(repositoryId: string, turn: PracticeTurn, 
     recordUnfinishedTurn({ repositoryPath: repository.path, repositoryId: repository.index.repositoryId, scene: "practice_chat", provider: provider.modelVersion, outcome: "aborted", ...(turn.threadId ? { threadId: turn.threadId } : {}), audits: auditsFromResult(result) });
     throw new LlmAbortedError();
   }
-  const journal = repository.audit;
   // 运行期复检先于落库与回放
   result.reply = recheckTurn({ repository, journal, ...(turn.threadId ? { sessionId: turn.threadId } : {}), scene: "practice_chat", question: turn.question, answer: result.reply }).answer;
   persistScopedTurn(repository.chatStore, "practice_chat", turn.threadId, turn.question, result.reply);

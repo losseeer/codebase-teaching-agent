@@ -58,4 +58,26 @@ describe("轨迹步的耗时（时间轴宽度）", () => {
     expect(model.ms).toBe(2400);
     expect(tool.ms).toBe(35);
   });
+
+  it("每次模型调用各还原一条模型步，带各自耗时与读数", () => {
+    const call1: JournalEvent = { ...event("e-m1", "model_call", { scene: "map_chat", step_id: "m1", round: 1, ms: 1200, outcome: "ok", finish_reason: "tool_calls", tool_calls: 1, input_tokens: 100, output_tokens: 10 }, "trace-1"), at: "2026-11-15T12:00:01.200Z" };
+    const read = event("e-read", "file_read", { path: "a.ts", lines: 10, truncated: false, denied: false, masked: 0, ms: 35, occurred_at: "2026-11-15T12:00:02.000Z" }, "trace-1");
+    const call2: JournalEvent = { ...event("e-m2", "model_call", { scene: "map_chat", step_id: "m2", round: 2, ms: 800, outcome: "ok", finish_reason: "stop", tool_calls: 0, input_tokens: 200, output_tokens: 20 }, "trace-1"), at: "2026-11-15T12:00:03.000Z" };
+    const turn = event("e-turn", "turn_text", { scene: "map_chat", question: "问", answer: "答", ms: 800 }, "trace-1");
+    const [run] = buildTraceHistory([turn, call1, read, call2], "repo_1", 20).runs;
+    const models = run!.steps.filter((step) => step.kind === "model");
+    expect(models).toHaveLength(2);
+    expect(models[0]).toMatchObject({ stepId: "m1", status: "ok", label: "调用工具", detail: "本轮调用 1 个工具", ms: 1200, round: 1, finishReason: "tool_calls", inputTokens: 100, outputTokens: 10 });
+    expect(models[0].reply).toBeUndefined();
+    expect(models[1]).toMatchObject({ stepId: "m2", status: "ok", label: "模型回复", ms: 800, round: 2, finishReason: "stop", inputTokens: 200, outputTokens: 20, reply: "答" });
+    expect(run!.steps.map((step) => `${step.kind}:${step.stepId ?? ""}`)).toEqual(["turn:journal-input", "model:m1", "tool:e-read", "model:m2"]);
+  });
+
+  it("失败与中止的模型调用按 outcome 还原状态", () => {
+    const failed = event("e-m1", "model_call", { scene: "teach", step_id: "m1", round: 1, ms: 500, outcome: "error" }, "trace-1");
+    const aborted = event("e-m2", "model_call", { scene: "teach", step_id: "m2", round: 1, ms: 300, outcome: "aborted" }, "trace-1");
+    const [run] = buildTraceHistory([failed, aborted], "repo_1", 20).runs;
+    const models = run!.steps.filter((step) => step.kind === "model");
+    expect(models.map((step) => [step.status, step.label, step.ms])).toEqual([["error", "模型调用失败", 500], ["aborted", "已停止", 300]]);
+  });
 });
