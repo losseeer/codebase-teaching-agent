@@ -93,3 +93,23 @@ describe("轨迹步的耗时（时间轴宽度）", () => {
     expect(models.map((step) => [step.status, step.label, step.ms])).toEqual([["error", "模型调用失败", 500], ["aborted", "已停止", 300]]);
   });
 });
+
+describe("请求输入快照的回放", () => {
+  it("request_header 与 context_injected 投影成 context 步，按记录顺序排在模型与工具之前", () => {
+    const at = (second: number): string => `2026-11-15T12:00:${String(second).padStart(2, "0")}.000Z`;
+    const turn = { ...event("e-turn", "turn_text", { scene: "teach", question: "问", answer: "答" }, "trace-1"), at: at(5) };
+    const header = { ...event("e-head", "request_header", { scene: "teach", model: "m", system: "系统提示词", system_chars: 5, system_hash: "h", system_truncated: false, tools: "read_file", tools_hash: "t" }, "trace-1"), at: at(0) };
+    const seg0 = { ...event("e-ctx0", "context_injected", { scene: "teach", index: 0, source: "input", label: "学习者输入", text: "问", chars: 1, hash: "a", truncated: false }, "trace-1"), at: at(0) };
+    const seg1 = { ...event("e-ctx1", "context_injected", { scene: "teach", index: 1, source: "excerpt", label: "源码摘录", text: "x".repeat(10), chars: 10, hash: "b", truncated: true }, "trace-1"), at: at(0) };
+    const read = event("e-read", "file_read", { path: "a.ts", lines: 10, truncated: false, denied: false, masked: 0, ms: 5, occurred_at: at(1) }, "trace-1");
+    const [run] = buildTraceHistory([header, turn, seg0, seg1, read], "repo_1", 20).runs;
+    const contexts = run!.steps.filter((step) => step.kind === "context");
+    expect(contexts.map((step) => step.label)).toEqual(["系统提示词", "学习者输入", "源码摘录"]);
+    expect(contexts.map((step) => step.source)).toEqual(["system", "input", "excerpt"]);
+    expect(contexts[0]!.text).toBe("系统提示词");
+    expect(contexts[2]!.truncated).toBe(true);
+    const order = run!.steps.map((step) => `${step.kind}:${step.label}`);
+    expect(order.indexOf("context:系统提示词")).toBeLessThan(order.indexOf("tool:读取 a.ts"));
+    expect(order.indexOf("context:源码摘录")).toBeLessThan(order.indexOf("model:模型回复"));
+  });
+});

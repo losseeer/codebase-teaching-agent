@@ -701,8 +701,10 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .trace-step.model { background: var(--brand-050); }
 .trace-step.turn { background: var(--info-bg); }
 .trace-step.tool { background: var(--warn-bg); }
+.trace-step.context { background: var(--surface-2); }
 .trace-step.model::before { background: var(--brand-600); }
 .trace-step.tool::before { background: var(--warn-ink); }
+.trace-step.context::before { background: var(--info-ink); }
 .trace-step.turn::before { background: var(--info-ink); }
 .trace-step.error { background: var(--danger-bg); }
 .trace-step.error::before { background: var(--danger); }
@@ -714,6 +716,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .trace-step-kind.turn { color: var(--info-ink); }
 .trace-step-kind.model { color: var(--brand-700); }
 .trace-step-kind.tool { color: var(--warn-ink); }
+.trace-step-kind.context { color: var(--info-ink); }
 .trace-step-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--ink); }
 .trace-step.tool .trace-step-label { font-family: var(--font-mono); font-size: var(--fs-11); }
 .trace-step.turn .trace-step-label { font-weight: 600; }

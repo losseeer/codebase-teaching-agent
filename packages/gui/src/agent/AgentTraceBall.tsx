@@ -35,6 +35,10 @@ function shortTime(at: string): string {
 }
 
 function stepMeta(step: TraceStep): string {
+  if (step.kind === "context") {
+    const chars = step.chars ?? step.text?.length ?? 0;
+    return [chars ? `${chars} 字` : "", step.truncated ? "已截断" : ""].filter(Boolean).join(" · ");
+  }
   const round = step.round === undefined ? "" : step.kind === "model" ? `第 ${step.round} 次` : `第 ${step.round} 轮`;
   // 模型调用非流式，拿不到首 token 时刻；显示输出速度
   const speed = step.kind === "model" && step.status === "ok" && step.outputTokens && step.ms && step.ms > 200

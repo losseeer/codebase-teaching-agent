@@ -41,7 +41,8 @@ export function traceStepKey(step: { stepId?: string; seq?: number; kind?: strin
   把一步的起止换算成时间轴上的横向位置。
   一步的 `at` 是结束时刻、`ms` 是耗时，起算要用 `at - ms`；工具按时间重叠贪心分泳道（同一轮并行调用各占一行）。
 */
-export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimelineLayout | null {
+export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTimelineLayout | null {
+  const steps = stepsIn.filter((step) => step.kind === "turn" || step.kind === "model" || step.kind === "tool");
   if (!steps.length) return null;
   const at = (step: TimelineStep): number => {
     const time = Date.parse(step.at);

@@ -121,6 +121,29 @@ function toolStep(event: JournalEvent): HistoryStep | undefined {
   }
 }
 
+/** 请求输入快照投影成 context 步：系统提示词一段，上下文各段按 journal 记录的顺序各一步。 */
+function contextStep(event: JournalEvent): HistoryStep | undefined {
+  const p = event.payload;
+  if (event.type === "request_header") {
+    const system = text(p.system, 20_000);
+    if (!system) return undefined;
+    const chars = num(p.system_chars);
+    return {
+      kind: "context", status: "ok", stepId: event.id, source: "system", label: "系统提示词", text: system,
+      ...(chars === undefined ? {} : { chars }), ...(p.system_truncated === true ? { truncated: true } : {})
+    };
+  }
+  if (event.type === "context_injected") {
+    const chars = num(p.chars);
+    return {
+      kind: "context", status: "ok", stepId: event.id,
+      source: text(p.source, 40) || "context", label: text(p.label, 80) || "上下文", text: text(p.text, 20_000),
+      ...(chars === undefined ? {} : { chars }), ...(p.truncated === true ? { truncated: true } : {})
+    };
+  }
+  return undefined;
+}
+
 function buildRun(runId: string, events: JournalEvent[], repositoryId: string): TraceHistoryRun | undefined {
   const ordered = [...events].sort((a, b) => a.at.localeCompare(b.at));
   const scene = sceneOf(ordered);
@@ -258,6 +281,11 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
     });
   }
   for (const event of ordered) {
+    if (event.type === "request_header" || event.type === "context_injected") {
+      const step = contextStep(event);
+      if (step) timed.push({ at: event.at, step });
+      continue;
+    }
     const step = toolStep(event);
     if (step) timed.push({ at: occurredAt(event), step });
   }

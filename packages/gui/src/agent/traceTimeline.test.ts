@@ -91,6 +91,15 @@ describe("layoutTraceTimeline", () => {
     expect(turn.blocks[1]!.leftPct).toBeGreaterThan(90);
   });
 
+  it("上下文步不进时间轴：只认输入 / 模型 / 工具", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "model", seq: 1, at: at(10), ms: 1000 }),
+      step({ kind: "context", seq: 2, at: at(20), ms: 0 })
+    ]);
+    expect(layout!.displayMs).toBe(1000);
+    expect(layout!.rows.map((row) => row.kind)).toEqual(["model"]);
+  });
+
   it("跨度为 0 或没有步时返回 null", () => {
     expect(layoutTraceTimeline([])).toBeNull();
     expect(layoutTraceTimeline([step({ kind: "turn", seq: 1, at: at(10), ms: 0 })])).toBeNull();
