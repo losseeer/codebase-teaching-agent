@@ -10,7 +10,7 @@ import { useAgentSurface } from "./useAgentSurface";
 import { useAgentTrace, type TraceRun, type TraceStep } from "./useAgentTrace";
 import { inScope } from "./traceScope";
 import { useTraceHistory } from "./useTraceHistory";
-import { formatTraceDuration, layoutTraceTimeline, traceStepKey } from "./traceTimeline";
+import { formatTraceDuration, layoutTraceTimeline, traceStepBeginMs, traceStepKey } from "./traceTimeline";
 
 const SCENE_LABEL: Record<string, string> = { "teaching.turn": "代码问答", "map.chat": "架构全景", "practice.chat": "练习答疑", "practice.generate": "出题" };
 const SCOPE_LABEL: Record<AgentScope, string> = { map: "架构全景", teaching: "代码问答", practice: "练习" };
@@ -161,15 +161,11 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
     }, 90);
   };
   const visibleGeneration = shownGenerations.find((run) => run.runId === generationId) ?? shownGenerations.find((run) => run.status === "running") ?? shownGenerations[0];
-  // 同一会话合成一条流水；轮次按原会话顺序编号。步按开始时刻排序，turn 步（at 为结束、ms 为整轮跨度）才能排在轮首
-  const beginMs = (step: TraceStep): number => {
-    const end = Date.parse(step.at);
-    return Number.isFinite(end) ? end - (step.ms ?? 0) : 0;
-  };
-  const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort((a, b) => beginMs(a) - beginMs(b) || a.at.localeCompare(b.at));
+  // 同一会话合成一条流水；轮次按原会话顺序编号
+  const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort((a, b) => traceStepBeginMs(a) - traceStepBeginMs(b) || a.at.localeCompare(b.at));
   const sessionSteps = shownChat.flatMap(stepsOfRun);
   const roundOf = new Map(chatRuns.map((run, index) => [run.runId, index + 1]));
-  // 时间轴胶囊只带 step：反查所属运行再跳行
+  // 时间轴块只带 step：反查所属运行再跳行
   const runOfStep = new Map<TraceStep, TraceRun>();
   for (const run of shownChat) for (const step of run.steps) runOfStep.set(step, run);
   const attr = (value: string): string => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -320,7 +316,7 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
   );
 }
 
-const TIMELINE_LABEL: Record<TraceStep["kind"], string> = { turn: "输入", model: "模型", tool: "工具", context: "上下文" };
+const TIMELINE_LABEL: Record<"turn" | "model" | "tool", string> = { turn: "输入", model: "模型", tool: "工具" };
 
 /** turn 步显示为「用户」（一条输入）；其余同名。 */
 function kindLabel(step: TraceStep): string {
@@ -330,9 +326,7 @@ function kindLabel(step: TraceStep): string {
   return step.source === "system" ? "系统" : "上下文";
 }
 
-const TIMELINE_ORDER: TraceStep["kind"][] = ["turn", "model", "tool"];
-
-/** 步级时间轴（对齐 DSH）：三轨都是等大小圆角块，按事件顺序排进槽位流（不按耗时拉长），挨着但不重叠也不留大片空白；点块跳到那一步。 */
+/** 步级时间轴（对齐 DSH）：三轨按事件顺序排成槽位流，点块跳到该步。 */
 function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: TraceStep) => void }): ReactElement | null {
   const layout = useMemo(() => layoutTraceTimeline(steps), [steps]);
   const contentPx = layout ? layout.contentPx : 0;
@@ -354,7 +348,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
     };
   }, [contentPx]);
   if (!layout) return null;
-  // 原生滚动条在 macOS 上是悬浮隐藏的，另画一条常驻横条（可拖动）提示并有得抓
+  // 原生滚动条在 macOS 悬浮隐藏，另画常驻可拖横条
   const scrollable = pan.content > pan.view + 1;
   const maxLeft = Math.max(1, pan.content - pan.view);
   const thumbPct = scrollable ? Math.max(8, (pan.view / pan.content) * 100) : 100;
@@ -382,23 +376,18 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
       <div className="trace-timeline-span">总时长 {formatTraceDuration(layout.displayMs)}</div>
       <div className="trace-timeline-scroll" ref={scrollerRef}>
         <div className="trace-timeline-inner" style={{ width: `${contentPx}px` }}>
-          {TIMELINE_ORDER.map((kind) => {
-            const row = layout.rows.find((item) => item.kind === kind);
-            if (!row) return null;
-            return (
-              <div key={kind} className={`trace-timeline-row ${kind}`}>
-                <span className="trace-timeline-label">{TIMELINE_LABEL[kind]}</span>
-                <span className="trace-timeline-track">
-                  {row.blocks.map((block) => {
-                    const hint = `${TIMELINE_LABEL[kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
-                    const className = `trace-timeline-block ${kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
-                    const style = { left: `${block.leftPx}px` };
-                    return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)} />;
-                  })}
-                </span>
-              </div>
-            );
-          })}
+          {layout.rows.map((row) => (
+            <div key={row.kind} className={`trace-timeline-row ${row.kind}`}>
+              <span className="trace-timeline-label">{TIMELINE_LABEL[row.kind]}</span>
+              <span className="trace-timeline-track">
+                {row.blocks.map((block) => {
+                  const hint = `${TIMELINE_LABEL[row.kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
+                  const className = `trace-timeline-block ${row.kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
+                  return <button key={block.key} type="button" className={`${className} pickable`} style={{ left: `${block.leftPx}px` }} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)} />;
+                })}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
       {scrollable ? (
@@ -411,11 +400,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
 }
 
 function RunView({ run, selectedKey, onSelect }: { run: TraceRun; selectedKey?: string | null; onSelect: (run: TraceRun, step: TraceStep) => void }): ReactElement {
-  const beginMs = (step: TraceStep): number => {
-    const end = Date.parse(step.at);
-    return Number.isFinite(end) ? end - (step.ms ?? 0) : 0;
-  };
-  const steps = [...run.steps].sort((a, b) => beginMs(a) - beginMs(b) || a.at.localeCompare(b.at));
+  const steps = [...run.steps].sort((a, b) => traceStepBeginMs(a) - traceStepBeginMs(b) || a.at.localeCompare(b.at));
   return (
     <>
       <div className="trace-run-head">
