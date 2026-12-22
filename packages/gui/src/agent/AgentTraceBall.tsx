@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import type { AgentScope, AgentSurface, AgentToolEntry, PracticeOperation } from "@codebase-tutor/contract";
 import { EXERCISE_SEGMENT_ACTIVE, exerciseSegmentOf } from "@codebase-tutor/domain";
 
@@ -332,15 +332,56 @@ function kindLabel(step: TraceStep): string {
 
 const TIMELINE_ORDER: TraceStep["kind"][] = ["turn", "model", "tool"];
 
-/** 步级时间轴：只三类行（输入/模型/工具）；并行的工具调用叠在同一「工具」行里的子泳道，不再另起一行。点胶囊跳到那一步。 */
+/** 步级时间轴：三类行（输入/模型/工具）；并行的工具调用叠在同一「工具」行里的子泳道。点胶囊跳到那一步。 */
 function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: TraceStep) => void }): ReactElement | null {
   const layout = useMemo(() => layoutTraceTimeline(steps), [steps]);
+  const contentPx = layout ? timelineContentPx(layout.displayMs) : 0;
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [pan, setPan] = useState({ left: 0, view: 0, content: 0 });
+  useEffect(() => {
+    const element = scrollerRef.current;
+    if (!element) return;
+    const sync = (): void => {
+      setPan({ left: element.scrollLeft, view: element.clientWidth, content: element.scrollWidth });
+    };
+    sync();
+    element.addEventListener("scroll", sync, { passive: true });
+    const observer = new ResizeObserver(sync);
+    observer.observe(element);
+    return () => {
+      element.removeEventListener("scroll", sync);
+      observer.disconnect();
+    };
+  }, [contentPx]);
   if (!layout) return null;
+  // 原生滚动条在 macOS 上是悬浮隐藏的，另画一条常驻横条（可拖动）提示并有得抓
+  const scrollable = pan.content > pan.view + 1;
+  const maxLeft = Math.max(1, pan.content - pan.view);
+  const thumbPct = scrollable ? Math.max(8, (pan.view / pan.content) * 100) : 100;
+  const thumbLeftPct = scrollable ? (pan.left / maxLeft) * (100 - thumbPct) : 0;
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const element = scrollerRef.current;
+    if (!element) return;
+    event.preventDefault();
+    const usable = Math.max(1, element.clientWidth * (1 - thumbPct / 100));
+    const startX = event.clientX;
+    const startLeft = element.scrollLeft;
+    const move = (ev: PointerEvent): void => {
+      const next = startLeft + ((ev.clientX - startX) / usable) * maxLeft;
+      element.scrollLeft = Math.max(0, Math.min(maxLeft, next));
+    };
+    const up = (): void => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   return (
     <div className="trace-timeline" aria-label="时间概览">
       <div className="trace-timeline-span">总时长 {formatTraceDuration(layout.displayMs)}</div>
-      <div className="trace-timeline-scroll">
-        <div className="trace-timeline-inner" style={{ width: `${timelineContentPx(layout.displayMs)}px` }}>
+      <div className="trace-timeline-scroll" ref={scrollerRef}>
+        <div className="trace-timeline-inner" style={{ width: `${contentPx}px` }}>
           {TIMELINE_ORDER.map((kind) => {
             const lanes = layout.rows.filter((row) => row.kind === kind);
             if (!lanes.length) return null;
@@ -352,7 +393,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
                     <span key={row.lane} className="trace-timeline-sublane">
                       {row.blocks.map((block) => {
                         const hint = `${TIMELINE_LABEL[kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
-                        const className = `trace-timeline-block ${kind}${block.widthPct === 0 ? " point" : ""}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
+                        const className = `trace-timeline-block ${kind}${block.widthPct === 0 ? " point" : ""}${block.long ? " long" : ""}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
                         const style = { left: `${block.leftPct}%`, width: `${block.widthPct}%` };
                         return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)} />;
                       })}
@@ -364,6 +405,11 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
           })}
         </div>
       </div>
+      {scrollable ? (
+        <div className="trace-timeline-pan" role="scrollbar" aria-label="时间轴横向位置" aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={Math.round(maxLeft)} aria-valuenow={Math.round(pan.left)}>
+          <span className="trace-timeline-pan-thumb" style={{ width: `${thumbPct}%`, left: `${thumbLeftPct}%` }} onPointerDown={startDrag} />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -7,18 +7,18 @@ const step = (patch: Partial<TimelineStep> & { kind: TimelineStep["kind"]; seq: 
 });
 
 describe("layoutTraceTimeline", () => {
-  it("刻度落在 at - ms 的起点：起算用步起点，不靠结束时刻错位", () => {
+  it("起算用步起点 at - ms：刻度与耗时条都落在起点", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "model", seq: 1, at: at(10), ms: 2000 }),
       step({ kind: "tool", seq: 2, at: at(12), ms: 2000 })
     ]);
     expect(layout).not.toBeNull();
     const [model, tool] = layout!.rows.filter((row) => row.kind === "model" || row.kind === "tool");
-    // 活跃并集 [8s, 12s]，模型起点 8s=0%，工具起点 10s=50%
+    // 活跃并集 [8s, 12s]：模型 [8,10]，工具 [10,12]
     expect(model!.blocks[0]!.leftPct).toBeCloseTo(0);
-    expect(model!.blocks[0]!.widthPct).toBe(0);
+    expect(model!.blocks[0]!.widthPct).toBeCloseTo(50);
     expect(tool.blocks[0]!.leftPct).toBeCloseTo(50);
-    expect(tool.blocks[0]!.widthPct).toBe(0);
+    expect(tool.blocks[0]!.widthPct).toBeCloseTo(50);
   });
 
   it("并发的工具调用分到不同泳道，顺序的不分", () => {
@@ -33,7 +33,7 @@ describe("layoutTraceTimeline", () => {
     expect(tools[1]!.blocks.map((block) => block.step.seq)).toEqual([2]);
   });
 
-  it("三轨块都是零宽刻度：耗时只体现在刻度位置和总时长上", () => {
+  it("输入轨块宽恒为 0（刻度）；模型与工具按真实耗时占宽", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "tool", seq: 1, at: at(11), ms: 10000 }),
       step({ kind: "tool", seq: 2, at: at(20), ms: 10 }),
@@ -41,12 +41,27 @@ describe("layoutTraceTimeline", () => {
     ]);
     // 活跃并集：工具一 [1s, 11s] + 工具二 [19.99s, 20s]
     expect(layout!.displayMs).toBe(10010);
-    expect(layout!.rows.flatMap((row) => row.blocks).every((block) => block.widthPct === 0)).toBe(true);
     const tools = layout!.rows.find((row) => row.kind === "tool")!.blocks;
     expect(tools[0]!.leftPct).toBeCloseTo(0);
+    expect(tools[0]!.widthPct).toBeGreaterThan(99);
     expect(tools[1]!.leftPct).toBeCloseTo(99.9, 1);
+    expect(tools[1]!.widthPct).toBeGreaterThan(0);
+    expect(tools[1]!.widthPct).toBeLessThan(0.2);
     const turn = layout!.rows.find((row) => row.kind === "turn")!;
     expect(turn.blocks[0]!.widthPct).toBe(0);
+  });
+
+  it("模型调用超过 5s 标记 long（样式截断实心段+细尾），短调用与零耗时点不标", () => {
+    const layout = layoutTraceTimeline([
+      step({ kind: "model", seq: 1, at: at(10), ms: 8000 }),
+      step({ kind: "model", seq: 2, at: at(12), ms: 2000 }),
+      step({ kind: "model", seq: 3, at: at(15), ms: undefined })
+    ]);
+    const blocks = layout!.rows.find((row) => row.kind === "model")!.blocks;
+    expect(blocks[0]!.long).toBe(true);
+    expect(blocks[1]!.long).toBeUndefined();
+    expect(blocks[2]!.widthPct).toBe(0);
+    expect(blocks[2]!.long).toBeUndefined();
   });
 
   it("回合步在输入轨上各画一小段（多轮不拉满整行、不互相盖住）", () => {
@@ -69,9 +84,9 @@ describe("layoutTraceTimeline", () => {
     expect(layout!.displayMs, "总时长只算活跃段，不是跨天的真实跨度").toBe(20000);
     const model = layout!.rows.find((row) => row.kind === "model")!;
     expect(model.blocks[0]!.leftPct).toBeCloseTo(0);
-    expect(model.blocks[0]!.widthPct).toBe(0);
+    expect(model.blocks[0]!.widthPct).toBeCloseTo(50);
     expect(model.blocks[1]!.leftPct).toBeCloseTo(50);
-    expect(model.blocks[1]!.widthPct).toBe(0);
+    expect(model.blocks[1]!.widthPct).toBeCloseTo(50);
   });
 
   it("输入轨只标输入时刻：回合步落在起点且宽为 0，轮内模型无 ms 点仍按真实时间落位", () => {
