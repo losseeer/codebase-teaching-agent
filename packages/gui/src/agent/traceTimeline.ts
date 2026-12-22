@@ -43,8 +43,9 @@ export function traceStepKey(step: { stepId?: string; seq?: number; kind?: strin
 }
 
 /**
-  把一步的起止换算成时间轴上的横向位置。
-  一步的 `at` 是结束时刻、`ms` 是耗时，起算要用 `at - ms`；工具按时间重叠贪心分子泳道（界面在同一「工具」行内叠画）。
+  把一步的起点换算成时间轴上的横向位置：`at` 是结束时刻、`ms` 是耗时，起算要用 `at - ms`；
+  三轨块都是零宽的「时刻刻度」（输入=回合起点，模型=调用起点，工具=调用起点），耗时只影响刻度间距与总时长，
+  工具按真实执行区间重叠贪心分子泳道（界面在同一「工具」行内叠画）。
 */
 export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTimelineLayout | null {
   const steps = stepsIn.filter((step) => step.kind === "turn" || step.kind === "model" || step.kind === "tool");
@@ -97,16 +98,8 @@ export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTime
     usedKeys.set(base, seen + 1);
     return seen ? `${base}#${seen}` : base;
   };
-  const blockOf = (step: TimelineStep): TimelineBlock => {
-    const from = virtualAt.get(begin(step)) ?? 0;
-    const to = Math.max(from, virtualAt.get(at(step)) ?? from);
-    // 宽度只按真实耗时；零耗时/极短的步不在这里撑宽（样式用 2px 下限画成刻度），否则相邻块互相压住
-    const widthPct = Math.max(0, Math.min(100, ((to - from) / virtualTotal) * 100));
-    const leftPct = Math.max(0, Math.min(100 - widthPct, (from / virtualTotal) * 100));
-    return { key: keyOf(step), step, leftPct, widthPct };
-  };
-  // 输入轨只标「输入发生的时刻」（回合起点 at - ms）：宽度为 0，由样式画成 2px 刻度；
-  // 回合耗时不再铺满整条，避免整轮蓝条把模型/工具轨包在里面显得重叠（对齐 DSH 的输入轨）。
+  // 三条轨统一画「事件发生的时刻」（步起点 at - ms）：块宽为 0，由样式画成 2~3px 刻度；
+  // 不再用耗时撑宽度——模型/工具/输入耗时相差几个数量级，线性铺开会让模型轨一条独大（对齐 DSH）。
   const markOf = (step: TimelineStep): TimelineBlock => {
     const from = virtualAt.get(begin(step)) ?? 0;
     const leftPct = Math.max(0, Math.min(100, (from / virtualTotal) * 100));
@@ -119,7 +112,7 @@ export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTime
 
   const byBegin = (left: TimelineStep, right: TimelineStep): number => at(left) - at(right);
   const models = steps.filter((step) => step.kind === "model").sort(byBegin);
-  if (models.length) rows.push({ kind: "model", lane: 0, blocks: models.map(blockOf) });
+  if (models.length) rows.push({ kind: "model", lane: 0, blocks: models.map(markOf) });
 
   const tools = steps.filter((step) => step.kind === "tool").sort(byBegin);
   const laneEnds: number[] = [];
@@ -135,7 +128,7 @@ export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTime
     } else {
       laneEnds[lane] = to;
     }
-    toolLanes[lane]!.push(blockOf(step));
+    toolLanes[lane]!.push(markOf(step));
   }
   toolLanes.forEach((blocks, lane) => rows.push({ kind: "tool", lane, blocks }));
   return { displayMs: activeMs > 0 ? activeMs : virtualTotal, rows };

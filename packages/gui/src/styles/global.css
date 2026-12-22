@@ -673,6 +673,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .trace-timeline-block.pickable:hover { filter: brightness(1.08); }
 .trace-timeline-block.pickable:focus-visible { outline: 2px solid var(--brand-600); outline-offset: 2px; }
 .trace-timeline-block.turn { background: var(--info-ink); }
+.trace-timeline-block.model { min-width: 3px; }
 .trace-timeline-block.tool { background: var(--warn-ink); }
 .trace-timeline-block.error { background: var(--danger); }
 .trace-timeline-block.running { opacity: 0.55; }
