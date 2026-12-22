@@ -15,10 +15,10 @@ describe("layoutTraceTimeline（顺序槽位流，对齐 DSH）", () => {
     ]);
     expect(layout).not.toBeNull();
     expect(layout!.displayMs).toBe(4000);
-    // 顺序：模型(8s, x0) → 输入(10s, x8) → 工具(10s, x16)；总宽 16+10
+    // 顺序：模型(8s, x0, 宽10) → 输入(10s, x12, 宽6) → 工具(10s, x20, 宽6)；总宽 26
     expect(layout!.rows.map((row) => row.kind)).toEqual(["turn", "model", "tool"]);
     const byKind = Object.fromEntries(layout!.rows.map((row) => [row.kind, row.blocks.map((block) => block.leftPx)]));
-    expect(byKind).toEqual({ turn: [8], model: [0], tool: [16] });
+    expect(byKind).toEqual({ turn: [12], model: [0], tool: [20] });
     expect(layout!.contentPx).toBe(26);
   });
 
@@ -29,12 +29,13 @@ describe("layoutTraceTimeline（顺序槽位流，对齐 DSH）", () => {
       step({ kind: "turn", seq: 1, at: at(10), ms: 1000 }),
       step({ kind: "model", seq: 3, at: at(10), ms: 1000 })
     ]);
+    // 输入 x0(宽6) → 模型 x8、x20(宽10) → 工具 x32(宽6)；总宽 32+6
     const byKind = Object.fromEntries(layout!.rows.map((row) => [row.kind, row.blocks.map((block) => block.leftPx)]));
-    expect(byKind).toEqual({ turn: [0], model: [8, 16], tool: [24] });
-    expect(layout!.contentPx).toBe(34);
+    expect(byKind).toEqual({ turn: [0], model: [8, 20], tool: [32] });
+    expect(layout!.contentPx).toBe(38);
   });
 
-  it("块宽按类型（输入/模型 6px、工具 10px）、槽间距 2px，总宽等于各块宽之和加缝", () => {
+  it("块宽按类型（输入/工具 6px、模型 10px）、槽间距 2px，总宽等于各块宽之和加缝", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "turn", seq: 1, at: at(10), ms: 1000 }),
       step({ kind: "model", seq: 2, at: at(11), ms: 1000 }),
@@ -46,10 +47,10 @@ describe("layoutTraceTimeline（顺序槽位流，对齐 DSH）", () => {
       step({ kind: "tool", seq: 8, at: at(17), ms: 1000 }),
       step({ kind: "model", seq: 9, at: at(18), ms: 1000 })
     ]);
-    // 宽：2×6 + 3×6 + 4×10 = 70；9 块 8 条缝 = 16
-    expect(layout!.contentPx).toBe(86);
+    // 宽：2×6 + 3×10 + 4×6 = 66；9 块 8 条缝 = 16
+    expect(layout!.contentPx).toBe(82);
     const byKind = Object.fromEntries(layout!.rows.map((row) => [row.kind, row.blocks.map((block) => block.leftPx)]));
-    expect(byKind).toEqual({ turn: [0, 24], model: [8, 16, 80], tool: [32, 44, 56, 68] });
+    expect(byKind).toEqual({ turn: [0, 32], model: [8, 20, 72], tool: [40, 48, 56, 64] });
     expect(layout!.displayMs).toBe(9000);
   });
 
@@ -86,7 +87,7 @@ describe("layoutTraceTimeline（顺序槽位流，对齐 DSH）", () => {
     ]);
     expect(layout!.displayMs).toBe(1000);
     expect(layout!.rows.map((row) => row.kind)).toEqual(["model"]);
-    expect(layout!.contentPx).toBe(6);
+    expect(layout!.contentPx).toBe(10);
   });
 
   it("跨度为 0 或没有步时返回 null", () => {

@@ -25,8 +25,8 @@ export interface TraceTimelineLayout {
 /** 只有点状步（历史回放没有 ms）时，相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
 const IDLE_GAP_CAP_MS = 8_000;
 
-/** 顺序槽位的块宽（px，与 global.css 的 .trace-timeline-block 宽一致）与块间距。 */
-export const TIMELINE_MARK_WIDTH_PX: Record<"turn" | "model" | "tool", number> = { turn: 6, model: 6, tool: 10 };
+/** 顺序槽位的块宽（px，与 global.css 的 .trace-timeline-block 宽一致）与块间距：模型调用耗时长、块更宽。 */
+export const TIMELINE_MARK_WIDTH_PX: Record<"turn" | "model" | "tool", number> = { turn: 6, model: 10, tool: 6 };
 export const TIMELINE_MARK_GAP_PX = 2;
 const KIND_RANK: Record<string, number> = { turn: 0, model: 1, tool: 2 };
 
@@ -43,7 +43,7 @@ export function traceStepKey(step: { stepId?: string; seq?: number; kind?: strin
 
 /**
   按事件发生顺序把三轨排成一条「槽位流」（对齐 DSH 的样式，不用线性时间宽度）：
-  每步占一个自己的槽位（输入/模型 6px、工具 10px，槽间 2px），按步起点 at - ms 排序、同时刻按 输入→模型→工具，
+  每步占一个自己的槽位（模型 10px、输入/工具 6px，槽间 2px），按步起点 at - ms 排序、同时刻按 输入→模型→工具，
   所以块不会互相压住，也不会在大段思考耗时之间留空白；真实耗时仍体现在总时长、hover 与详情里。
 */
 export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTimelineLayout | null {

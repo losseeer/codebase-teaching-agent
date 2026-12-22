@@ -671,7 +671,8 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .trace-timeline-block.pickable:hover { filter: brightness(1.08); }
 .trace-timeline-block.pickable:focus-visible { outline: 2px solid var(--brand-600); outline-offset: 2px; }
 .trace-timeline-block.turn { --bar: var(--info-ink); }
-.trace-timeline-block.tool { --bar: var(--warn-ink); width: 10px; }
+.trace-timeline-block.model { width: 10px; }
+.trace-timeline-block.tool { --bar: var(--warn-ink); }
 .trace-timeline-block.error { --bar: var(--danger); }
 .trace-timeline-block.running { opacity: 0.55; }
 .trace-timeline-pan { position: relative; height: 6px; margin-top: 1px; border-radius: 999px; background: var(--border); cursor: pointer; }
