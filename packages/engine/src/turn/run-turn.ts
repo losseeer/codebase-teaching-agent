@@ -498,7 +498,6 @@ export async function practiceChat(input: { repoPath: string; exercise: Exercise
   ];
   const user = renderPromptUser(segments);
   recordEgress({ repositoryPath: input.repoPath, scene: "practice.chat", sessionId: input.threadId, sources: egress, sent: user });
-  recordEgress({ repositoryPath: input.repoPath, scene: "practice.chat", sessionId: input.threadId, sources: egress, sent: user });
   const result = await runTurn({ scope: "practice", provider: input.provider, system, user, request: { system, segments }, temperature: 0.3, scene: "practice.chat", repositoryPath: input.repoPath, ...(input.skills ? { skills: input.skills } : {}), ...(input.trace ? { trace: input.trace } : {}), ...(input.onModelCall ? { onModelCall: input.onModelCall } : {}), ...(input.onProgress ? { onProgress: input.onProgress } : {}), ...(input.signal ? { signal: input.signal } : {}) });
   return {
     reply: flagTruncatedReply(result.completion.text, result.completion.finishReason === "length"),
