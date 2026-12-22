@@ -338,8 +338,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
               const hint = `${TIMELINE_LABEL[row.kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
               const className = `trace-timeline-block ${row.kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
               const style = { left: `${block.leftPct}%`, width: `${block.widthPct}%` };
-              const inner = block.text ? <span className="trace-timeline-text">{block.text}</span> : null;
-              return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)}>{inner}</button>;
+              return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)} />;
             })}
           </span>
         </div>

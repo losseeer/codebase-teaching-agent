@@ -7,8 +7,6 @@ export interface TimelineBlock {
   step: TimelineStep;
   leftPct: number;
   widthPct: number;
-  /** 条够宽才写时长，窄条只留色块（悬停看整行 title）。 */
-  text: string;
 }
 
 export interface TimelineRow {
@@ -25,7 +23,6 @@ export interface TraceTimelineLayout {
 }
 
 const MIN_WIDTH_PCT = 0.9;
-const TEXT_MIN_PCT = 6;
 /** 只有点状步（历史回放没有 ms）时，相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
 const IDLE_GAP_CAP_MS = 8_000;
 
@@ -100,8 +97,7 @@ export function layoutTraceTimeline(steps: readonly TimelineStep[]): TraceTimeli
     const widthRaw = ((to - from) / virtualTotal) * 100;
     const widthPct = Math.max(MIN_WIDTH_PCT, Math.min(100, widthRaw));
     const leftPct = Math.max(0, Math.min(100 - widthPct, (from / virtualTotal) * 100));
-    const text = widthPct >= TEXT_MIN_PCT ? formatTraceDuration(step.ms) : "";
-    return { key: keyOf(step), step, leftPct, widthPct, text };
+    return { key: keyOf(step), step, leftPct, widthPct };
   };
 
   const rows: TimelineRow[] = [];

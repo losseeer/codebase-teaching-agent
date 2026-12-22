@@ -32,14 +32,12 @@ describe("layoutTraceTimeline", () => {
     expect(tools[1]!.blocks.map((block) => block.step.seq)).toEqual([2]);
   });
 
-  it("够宽的条写时长，窄条不写文字但仍有最小宽度", () => {
+  it("窄条仍有最小宽度", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "tool", seq: 1, at: at(11), ms: 10000 }),
       step({ kind: "tool", seq: 2, at: at(20), ms: 10 })
     ]);
     const blocks = layout!.rows.filter((row) => row.kind === "tool").flatMap((row) => row.blocks);
-    expect(blocks[0]!.text).toBe("10.0s");
-    expect(blocks[1]!.text).toBe("");
     expect(blocks[1]!.widthPct).toBeCloseTo(0.9);
   });
 
