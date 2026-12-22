@@ -22,7 +22,6 @@ export interface TraceTimelineLayout {
   rows: TimelineRow[];
 }
 
-const MIN_WIDTH_PCT = 0.9;
 /** 只有点状步（历史回放没有 ms）时，相邻事件之间的空档超过这个值就折叠成一截，避免跨天的会话把内容挤扁。 */
 const IDLE_GAP_CAP_MS = 8_000;
 
@@ -39,7 +38,7 @@ export function traceStepKey(step: { stepId?: string; seq?: number; kind?: strin
 
 /**
   把一步的起止换算成时间轴上的横向位置。
-  一步的 `at` 是结束时刻、`ms` 是耗时，起算要用 `at - ms`；工具按时间重叠贪心分泳道（同一轮并行调用各占一行）。
+  一步的 `at` 是结束时刻、`ms` 是耗时，起算要用 `at - ms`；工具按时间重叠贪心分子泳道（界面在同一「工具」行内叠画）。
 */
 export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTimelineLayout | null {
   const steps = stepsIn.filter((step) => step.kind === "turn" || step.kind === "model" || step.kind === "tool");
@@ -95,8 +94,8 @@ export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTime
   const blockOf = (step: TimelineStep): TimelineBlock => {
     const from = virtualAt.get(begin(step)) ?? 0;
     const to = Math.max(from, virtualAt.get(at(step)) ?? from);
-    const widthRaw = ((to - from) / virtualTotal) * 100;
-    const widthPct = Math.max(MIN_WIDTH_PCT, Math.min(100, widthRaw));
+    // 宽度只按真实耗时；零耗时/极短的步不在这里撑宽（样式用 2px 下限画成刻度），否则相邻块互相压住
+    const widthPct = Math.max(0, Math.min(100, ((to - from) / virtualTotal) * 100));
     const leftPct = Math.max(0, Math.min(100 - widthPct, (from / virtualTotal) * 100));
     return { key: keyOf(step), step, leftPct, widthPct };
   };

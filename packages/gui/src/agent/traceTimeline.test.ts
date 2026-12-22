@@ -32,13 +32,17 @@ describe("layoutTraceTimeline", () => {
     expect(tools[1]!.blocks.map((block) => block.step.seq)).toEqual([2]);
   });
 
-  it("窄条仍有最小宽度", () => {
+  it("宽度只按真实耗时，不再抬到最小宽度；零耗时步宽为 0（由样式画成 2px 刻度）", () => {
     const layout = layoutTraceTimeline([
       step({ kind: "tool", seq: 1, at: at(11), ms: 10000 }),
-      step({ kind: "tool", seq: 2, at: at(20), ms: 10 })
+      step({ kind: "tool", seq: 2, at: at(20), ms: 10 }),
+      step({ kind: "turn", seq: 3, at: at(20), ms: undefined })
     ]);
     const blocks = layout!.rows.filter((row) => row.kind === "tool").flatMap((row) => row.blocks);
-    expect(blocks[1]!.widthPct).toBeCloseTo(0.9);
+    expect(blocks[1]!.widthPct).toBeGreaterThan(0);
+    expect(blocks[1]!.widthPct).toBeLessThan(0.2);
+    const turn = layout!.rows.find((row) => row.kind === "turn")!;
+    expect(turn.blocks[0]!.widthPct).toBe(0);
   });
 
   it("回合步在输入轨上各画一小段（多轮不拉满整行、不互相盖住）", () => {

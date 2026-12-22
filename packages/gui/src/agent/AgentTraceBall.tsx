@@ -330,26 +330,36 @@ function kindLabel(step: TraceStep): string {
   return step.source === "system" ? "系统" : "上下文";
 }
 
-/** 步级时间轴：每步一条按起止摆位的胶囊，并行工具分泳道；点胶囊跳到那一步。 */
+const TIMELINE_ORDER: TraceStep["kind"][] = ["turn", "model", "tool"];
+
+/** 步级时间轴：只三类行（输入/模型/工具）；并行的工具调用叠在同一「工具」行里的子泳道，不再另起一行。点胶囊跳到那一步。 */
 function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: TraceStep) => void }): ReactElement | null {
   const layout = useMemo(() => layoutTraceTimeline(steps), [steps]);
   if (!layout) return null;
   return (
     <div className="trace-timeline" aria-label="时间概览">
       <div className="trace-timeline-span">总时长 {formatTraceDuration(layout.displayMs)}</div>
-      {layout.rows.map((row) => (
-        <div key={`${row.kind}-${row.lane}`} className={`trace-timeline-row ${row.kind}`}>
-          <span className="trace-timeline-label">{row.lane === 0 ? TIMELINE_LABEL[row.kind] : ""}</span>
-          <span className="trace-timeline-track">
-            {row.blocks.map((block) => {
-              const hint = `${TIMELINE_LABEL[row.kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
-              const className = `trace-timeline-block ${row.kind}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
-              const style = { left: `${block.leftPct}%`, width: `${block.widthPct}%` };
-              return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)} />;
-            })}
-          </span>
-        </div>
-      ))}
+      {TIMELINE_ORDER.map((kind) => {
+        const lanes = layout.rows.filter((row) => row.kind === kind);
+        if (!lanes.length) return null;
+        return (
+          <div key={kind} className={`trace-timeline-row ${kind}`}>
+            <span className="trace-timeline-label">{TIMELINE_LABEL[kind]}</span>
+            <span className="trace-timeline-track">
+              {lanes.map((row) => (
+                <span key={row.lane} className="trace-timeline-sublane">
+                  {row.blocks.map((block) => {
+                    const hint = `${TIMELINE_LABEL[kind]} · ${block.step.label}${block.step.ms === undefined ? "" : ` · ${formatTraceDuration(block.step.ms)}`}`;
+                    const className = `trace-timeline-block ${kind}${block.widthPct === 0 ? " point" : ""}${block.step.status === "error" ? " error" : ""}${block.step.status === "start" ? " running" : ""}`;
+                    const style = { left: `${block.leftPct}%`, width: `${block.widthPct}%` };
+                    return <button key={block.key} type="button" className={`${className} pickable`} style={style} title={hint} aria-label={hint} onClick={() => onBlock(block.step as TraceStep)} />;
+                  })}
+                </span>
+              ))}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
