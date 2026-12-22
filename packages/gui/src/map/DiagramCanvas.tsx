@@ -359,11 +359,11 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
     };
   });
 
-  if (!diagram) {
+  if (!diagram || blank) {
     return (
       <div className="map-main">
         <div className="dg-toolbar">
-          <span className="dg-name static">{loading ? "图库读取中…" : "未打开图"}</span>
+          <span className="dg-name static">{diagram ? diagram.name : loading ? "图库读取中…" : "未打开图"}</span>
           {error ? <span className="badge badge-danger" title={error}>图库读取失败</span> : null}
         </div>
         <div className="dg-viewport" role="presentation">
