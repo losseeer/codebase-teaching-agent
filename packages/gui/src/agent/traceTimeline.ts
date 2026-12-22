@@ -6,15 +6,10 @@ export interface TimelineBlock {
   key: string;
   step: TimelineStep;
   leftPct: number;
-  widthPct: number;
-  /** 耗时超过实心段上限：样式只把前 40px 画成实心条，其余画成细线尾巴。 */
-  long?: boolean;
 }
 
 export interface TimelineRow {
   kind: TimelineStep["kind"];
-  /** 工具并发的泳道号：0 起，同一泳道内互不重叠。 */
-  lane: number;
   blocks: TimelineBlock[];
 }
 
@@ -33,9 +28,9 @@ export function timelineContentPx(displayMs: number): number {
   return Math.max(0, Math.round((displayMs / 1000) * TIMELINE_PX_PER_SECOND));
 }
 
-/** 耗时条实心段上限（px，须与 global.css 的 .long 渐变断点一致）：超出部分只留细线尾巴，避免模型长条压场。 */
-export const TIMELINE_BAR_CAP_PX = 40;
-const TIMELINE_BAR_CAP_MS = (TIMELINE_BAR_CAP_PX / TIMELINE_PX_PER_SECOND) * 1000;
+/** 事件块的像素宽与间隙（块宽须与 global.css 的 .trace-timeline-block width 一致）：对齐 DSH 的统一小方块，挨太近就顺推不叠一起。 */
+export const TIMELINE_MARK_PX = 6;
+export const TIMELINE_MARK_GAP_PX = 2;
 
 export function formatTraceDuration(ms?: number): string {
   if (ms === undefined || !Number.isFinite(ms)) return "";
@@ -50,8 +45,8 @@ export function traceStepKey(step: { stepId?: string; seq?: number; kind?: strin
 
 /**
   把一步的起点换算成时间轴上的横向位置：`at` 是结束时刻、`ms` 是耗时，起算要用 `at - ms`；
-  输入轨画「输入时刻」刻度（宽 0），模型/工具轨按真实耗时占宽（模型超 5s 标记 long 由样式收成实心段+细尾），
-  工具按真实执行区间重叠贪心分子泳道（界面在同一「工具」行内叠画）。
+  三轨统一画「事件发生时刻」的等大小块（宽 6px，不按耗时拉长），同轨前后块至少隔 8px（6+2），
+  挨得比这更近的块顺推右移保持每块可见；耗时只体现在刻度的相对间距、总时长与详情/tooltip 里。
 */
 export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTimelineLayout | null {
   const steps = stepsIn.filter((step) => step.kind === "turn" || step.kind === "model" || step.kind === "tool");
@@ -104,46 +99,27 @@ export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTime
     usedKeys.set(base, seen + 1);
     return seen ? `${base}#${seen}` : base;
   };
-  // 有耗时的步按真实起止占宽（模型调用秒级、工具毫秒级）；零宽的点只画刻度
-  const blockOf = (step: TimelineStep): TimelineBlock => {
-    const from = virtualAt.get(begin(step)) ?? 0;
-    const to = Math.max(from, virtualAt.get(at(step)) ?? from);
-    const widthPct = Math.max(0, Math.min(100, ((to - from) / virtualTotal) * 100));
-    const leftPct = Math.max(0, Math.min(100 - widthPct, (from / virtualTotal) * 100));
-    const long = (step.ms ?? 0) > TIMELINE_BAR_CAP_MS;
-    return { key: keyOf(step), step, leftPct, widthPct, ...(long ? { long: true } : {}) };
-  };
-  // 输入轨只标「输入发生的时刻」（回合起点 at - ms）：宽为 0，由样式画成 2px 刻度
-  const markOf = (step: TimelineStep): TimelineBlock => {
-    const from = virtualAt.get(begin(step)) ?? 0;
-    const leftPct = Math.max(0, Math.min(100, (from / virtualTotal) * 100));
-    return { key: keyOf(step), step, leftPct, widthPct: 0 };
+  const displayMs = activeMs > 0 ? activeMs : virtualTotal;
+  const contentPx = Math.max(TIMELINE_MARK_PX, Math.round(timelineContentPx(displayMs)));
+  const stepPx = TIMELINE_MARK_PX + TIMELINE_MARK_GAP_PX;
+  const marksOf = (rowSteps: TimelineStep[]): TimelineBlock[] => {
+    let minX = 0;
+    return rowSteps.map((step) => {
+      const from = virtualAt.get(begin(step)) ?? 0;
+      const wanted = (from / virtualTotal) * contentPx;
+      const x = Math.min(contentPx - TIMELINE_MARK_PX, Math.max(wanted, minX));
+      minX = x + stepPx;
+      return { key: keyOf(step), step, leftPct: (x / contentPx) * 100 };
+    });
   };
 
   const rows: TimelineRow[] = [];
-  const turns = steps.filter((step) => step.kind === "turn").sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
-  if (turns.length) rows.push({ kind: "turn", lane: 0, blocks: turns.map(markOf) });
-
-  const byBegin = (left: TimelineStep, right: TimelineStep): number => at(left) - at(right);
+  const byBegin = (left: TimelineStep, right: TimelineStep): number => begin(left) - begin(right) || at(left) - at(right);
+  const turns = steps.filter((step) => step.kind === "turn").sort(byBegin);
+  if (turns.length) rows.push({ kind: "turn", blocks: marksOf(turns) });
   const models = steps.filter((step) => step.kind === "model").sort(byBegin);
-  if (models.length) rows.push({ kind: "model", lane: 0, blocks: models.map(blockOf) });
-
+  if (models.length) rows.push({ kind: "model", blocks: marksOf(models) });
   const tools = steps.filter((step) => step.kind === "tool").sort(byBegin);
-  const laneEnds: number[] = [];
-  const toolLanes: TimelineBlock[][] = [];
-  for (const step of tools) {
-    const from = begin(step);
-    const to = Math.max(from, at(step));
-    let lane = laneEnds.findIndex((last) => from >= last);
-    if (lane < 0) {
-      lane = laneEnds.length;
-      laneEnds.push(to);
-      toolLanes.push([]);
-    } else {
-      laneEnds[lane] = to;
-    }
-    toolLanes[lane]!.push(blockOf(step));
-  }
-  toolLanes.forEach((blocks, lane) => rows.push({ kind: "tool", lane, blocks }));
-  return { displayMs: activeMs > 0 ? activeMs : virtualTotal, rows };
+  if (tools.length) rows.push({ kind: "tool", blocks: marksOf(tools) });
+  return { displayMs, rows };
 }
