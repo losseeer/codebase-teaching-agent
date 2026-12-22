@@ -485,7 +485,6 @@ function TraceInspector({ run, step, canLocate, onLocate, onClose }: { run: Trac
       {step.reply ? <InspectSection label="回复" text={step.reply} /> : null}
       {step.detail ? <InspectSection label="摘要" text={step.detail} /> : null}
       {!hasRaw && !step.detail ? <p className="field-note">这一步只有状态，没有可展开的正文。</p> : null}
-      {run.historical && !hasRaw ? <p className="field-note">历史记录来自 journal 摘要，不含参数与返回原文。</p> : null}
       <div className="trace-inspector-foot">
         {canLocate ? (
           <button type="button" className="btn btn-sm btn-ghost" onClick={onLocate}>在对话中定位</button>
