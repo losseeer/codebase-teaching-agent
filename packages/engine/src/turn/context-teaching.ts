@@ -6,6 +6,7 @@ import { type ConversationTurn, renderConversation } from "../adapter/outbound/l
 import { sliceExcerpt } from "../source/excerpt.js";
 import { scopeFiles, type ScopeRef } from "../source/scope-ref.js";
 import type { EgressCollector } from "../adapter/outbound/security/egress-log.js";
+import type { PromptSegment } from "./prompt-snapshot.js";
 
 const EXCERPT_BEFORE = 7;
 const EXCERPT_AFTER = 10;
@@ -44,18 +45,33 @@ function learnerTurns(history: TutorMessage[]): ConversationTurn[] {
   return history.flatMap((message) => (message.role === "system" ? [] : [{ role: message.role, content: message.content }]));
 }
 
-export function assembleContext(input: TeachingContextInput): string {
+export interface TeachingContextParts {
+  parts: PromptSegment[];
+  text: string;
+}
+
+/** 同 assembleContext，但把拼进去的每一段按来源拆开返回（轨迹要逐段记）。 */
+export function assembleContextParts(input: TeachingContextInput): TeachingContextParts {
   const maximumCharacters = input.maximumCharacters ?? maximumCharactersCap();
   const { scope, policy } = input;
   const files = input.index ? scopeFiles(scope, input.index) : [];
   const listed = files.slice(0, MAX_SCOPE_FILES).map((file) => file.path);
-  const head = [
-    `当前教学域: ${scope.kind === "file" ? "文件" : "目录"} ${scope.path}`,
-    scope.kind === "dir" ? `目录内已分析文件（${files.length}）：\n${listed.join("\n") || "（空）"}${files.length > MAX_SCOPE_FILES ? `\n…其余 ${files.length - MAX_SCOPE_FILES} 个未列出` : ""}` : "",
-    `风格约束: ${policy.constraints.join("；")}`,
-    input.analysis && files[0] ? callNeighborhoodSection(input.analysis, files[0].path) : ""
-  ].filter(Boolean);
-  const headCharacters = head.join("\n\n").length;
+  const head: PromptSegment[] = [
+    { source: "scope", label: "教学域", text: `当前教学域: ${scope.kind === "file" ? "文件" : "目录"} ${scope.path}` }
+  ];
+  if (scope.kind === "dir") {
+    head.push({
+      source: "files",
+      label: "目录内文件",
+      text: `目录内已分析文件（${files.length}）：\n${listed.join("\n") || "（空）"}${files.length > MAX_SCOPE_FILES ? `\n…其余 ${files.length - MAX_SCOPE_FILES} 个未列出` : ""}`
+    });
+  }
+  head.push({ source: "rules", label: "约束", text: `风格约束: ${policy.constraints.join("；")}` });
+  if (input.analysis && files[0]) {
+    const neighborhood = callNeighborhoodSection(input.analysis, files[0].path);
+    if (neighborhood) head.push({ source: "neighborhood", label: "调用邻接", text: neighborhood });
+  }
+  const headCharacters = head.map((segment) => segment.text).join("\n\n").length;
   const conversationBudget = Math.max(0, maximumCharacters - headCharacters - excerptReserve() - BUDGET_MARGIN);
   const block = renderConversation({
     turns: learnerTurns(input.history),
@@ -71,10 +87,19 @@ export function assembleContext(input: TeachingContextInput): string {
   const conversation = block.text.trimEnd();
   const excerptBudget = Math.max(0, maximumCharacters - headCharacters - conversation.length - BUDGET_MARGIN);
   const excerpts = input.repositoryPath ? sourceExcerpts(input.repositoryPath, files.map((file) => file.path), excerptBudget, input.egress) : "";
-  const joined = [...head, excerpts, conversation].filter(Boolean).join("\n\n");
-  return joined.length > maximumCharacters
-    ? `${joined.slice(0, maximumCharacters)}\n…（上下文超出 ${maximumCharacters} 字符上限已截断）`
-    : joined;
+  const parts: PromptSegment[] = [...head];
+  if (excerpts) parts.push({ source: "excerpt", label: "源码摘录", text: excerpts });
+  if (conversation) parts.push({ source: "history", label: "对话历史", text: conversation });
+  const joined = parts.map((segment) => segment.text).join("\n\n");
+  if (joined.length > maximumCharacters) {
+    const text = `${joined.slice(0, maximumCharacters)}\n…（上下文超出 ${maximumCharacters} 字符上限已截断）`;
+    return { parts: [{ source: "context", label: "上下文", text, truncated: true }], text };
+  }
+  return { parts, text: joined };
+}
+
+export function assembleContext(input: TeachingContextInput): string {
+  return assembleContextParts(input).text;
 }
 
 function sourceExcerpts(repositoryPath: string, paths: string[], budget: number, egress?: EgressCollector): string {

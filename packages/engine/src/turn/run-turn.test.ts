@@ -2,11 +2,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AgentTracePayload, ServerEvent } from "@codebase-tutor/contract";
 import type { RepositoryAnalysis, RepositoryIndex } from "@codebase-tutor/domain";
 
 import type { ScopeRef } from "../source/scope-ref.js";
 import { createSession } from "./session.js";
 import { respondWithProvider, type TeachingProgress } from "./run-turn.js";
+import { renderPromptUser, type PromptHeader } from "./prompt-snapshot.js";
+import { subscribeEvents, unsubscribeEvents } from "../events.js";
 import type { LlmCompletion, LlmCompletionInput, LlmProvider } from "../application/port/llm-provider.js";
 import { LlmAbortedError } from "../application/port/llm-provider.js";
 
@@ -62,6 +65,34 @@ describe("provider-backed code Q&A turn", () => {
     expect(prompt).toContain("学习者: 这段先跑哪一步？");
     expect(prompt).toContain("导师: 入口先读配置，再看它把什么交给下一步。");
     expect(prompt).toContain("学习者本轮输入：那配置从哪来？");
+  });
+
+  it("上下文分段按原样拼成 user 进模型，并以 context 轨迹帧与请求回调交出去", async () => {
+    const repository = fixtureRepository();
+    const seen: ServerEvent[] = [];
+    subscribeEvents({ connectionId: "prompt-frame-test", send: (event) => seen.push(event) });
+    let header: PromptHeader | undefined;
+    let sentUser = "";
+    const provider: LlmProvider = { name: "fake", modelVersion: "fake-v1", complete: async (input) => { sentUser = input.user ?? ""; return { text: "好", usage: { inputTokens: 1, outputTokens: 1 } }; } };
+    try {
+      await respondWithProvider(createSession("repo", scope.ref), scope, "问一句", provider, undefined, repository, {
+        index,
+        trace: { repositoryId: "r", onRequest: (info) => { header = info; } }
+      });
+    } finally {
+      unsubscribeEvents("prompt-frame-test");
+    }
+    expect(header).toBeDefined();
+    expect(sentUser, "分段拼回去就是实际发给模型的 user").toBe(renderPromptUser(header!.segments));
+    expect(header!.segments.map((segment) => segment.source)).toEqual(["input", "scope", "rules", "excerpt"]);
+    const contextFrames = seen
+      .filter((event) => event.type === "agent.trace")
+      .map((event) => event.payload as AgentTracePayload)
+      .filter((payload) => payload.kind === "context");
+    expect(contextFrames.map((frame) => frame.label)).toEqual(["系统提示词", ...header!.segments.map((segment) => segment.label)]);
+    expect(contextFrames[0]!.source).toBe("system");
+    expect(contextFrames[0]!.text).toBe(header!.system);
+    expect(header!.tools).toContain("read_file");
   });
 
   it("模型调用失败就抛错：不回落成本地启发式文案", async () => {

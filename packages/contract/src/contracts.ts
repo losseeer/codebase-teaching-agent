@@ -211,7 +211,7 @@ export const agentTracePayloadSchema = z.object({
   seq: z.number(),
   at: z.string(),
   scene: z.string(),
-  kind: z.enum(["turn", "model", "tool"]),
+  kind: z.enum(["turn", "model", "tool", "context"]),
   status: z.enum(["start", "ok", "error", "aborted", "limited"]),
   label: z.string(),
   detail: z.string().optional(),
@@ -224,6 +224,11 @@ export const agentTracePayloadSchema = z.object({
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),
   finishReason: z.string().optional(),
+  /** 上下文类步（kind=context）的来源与正文：source 是机器名（system/scope/excerpt…），text 已隐去敏感值并截断。 */
+  source: z.string().optional(),
+  text: z.string().optional(),
+  chars: z.number().optional(),
+  truncated: z.boolean().optional(),
   /** 工具调用参数原文（已隐去敏感值，截断）；只用于详情面板，模型侧不读。 */
   args: z.string().optional(),
   /** 工具返回内容预览（前 N 字，已隐去敏感值）；只用于详情面板。 */

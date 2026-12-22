@@ -50,6 +50,8 @@ export interface ReadToolLoopInput {
   maxRounds?: number;
   onProgress?: (progress: ReadToolProgress) => void;
   onTrace?: (step: ToolTraceStep) => void;
+  /** 请求定稿（系统提示词加了工具索引、工具清单已定）后回调一次。 */
+  onRequest?: (info: { system: string; tools: string[] }) => void;
   /** 每次模型调用结束（成功、失败、中止）回调一条，供审计线记录耗时。 */
   onModelCall?: (call: ModelCallRecord) => void;
   /** 每轮工具跑完后拼在最后一条工具结果末尾交给模型的进度条。 */
@@ -230,6 +232,7 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
   const exposure = exposeTools(registry, baseContext);
   const system = `${input.system}${toolIndexBrief(exposure)}`;
   const tools = exposure.always.map(toLlmTool);
+  input.onRequest?.({ system, tools: tools.map((tool) => tool.name) });
   let context = baseContext;
   const catalog = catalogOf(exposure.onDemand, (name) => registry.find(name, context));
   context = { ...baseContext, catalog };

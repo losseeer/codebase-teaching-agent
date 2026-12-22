@@ -9,6 +9,7 @@ import { turnCheckpointChannel } from "../runtime/turn-checkpoint.js";
 import { auditsFromResult, mcpCallPayload, modelCallPayload, recordUnfinishedTurn } from "../runtime/turn-audit.js";
 import { locateThread } from "../orchestration/threads.js";
 import { persistTeachingTurn, resolveTeachingState } from "../orchestration/teaching-turn.js";
+import { appendPromptJournal } from "../../turn/prompt-snapshot.js";
 import { threadJournalPayload } from "../orchestration/threads.js";
 import { summarizeCost } from "../../cost/cost.js";
 import { assembleContext } from "../../turn/context-teaching.js";
@@ -182,7 +183,10 @@ export async function runTeachingTurn(turn: PreparedTeachingTurn, provider: LlmP
     facts: factsToolFor(repository, overlayDatabase),
     checkpoint: turnCheckpointChannel({ repositoryPath: repository.path, threadId: session.id, scene: "teaching.turn" }),
     budgetGuard: turnBudgetGuard(repository.handle),
-    trace: { repositoryId: repository.index.repositoryId, threadId: session.id, prompt: question },
+    trace: {
+      repositoryId: repository.index.repositoryId, threadId: session.id, prompt: question,
+      onRequest: (header) => appendPromptJournal(journal, session.id, { scene: "teach", model: provider.modelVersion, header })
+    },
     onModelCall: (call) => journal.append("model_call", modelCallPayload(call), session.id),
     onProgress: (progress) => stream.send({ type: "progress", payload: progress }),
     ...(await externalAndSkills(lightLlm())),

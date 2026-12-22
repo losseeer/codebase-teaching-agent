@@ -39,6 +39,10 @@ export type JournalEventType =
   | "loop_round"
   /** 上下文装配摘要，一回合一条：scene + conversation_folded + conversation_recalled + 可选 resumed_from_round / stopped_by(budget|rounds|reads)。 */
   | "turn_context"
+  /** 一轮请求的头部：scene + model + 系统提示词全文（已含工具索引，截 16000 字符带 system_truncated）+ system_chars/system_hash + 工具名清单 tools + tools_hash。 */
+  | "request_header"
+  /** 一轮请求里的一段用户可见输入：scene + index + source + label + text（截 16000 字符、整轮合计 48000）+ chars + hash + truncated。 */
+  | "context_injected"
   /** 回合被用户主动停止：scene + turn_id + aborted_by(user_stop)；中止回合不写 turn_text。客户端断开不记本事件。 */
   | "turn_aborted"
   /** 沙箱运行一次一条、成败都记：language / stage(validate-proposal|grade) / ok / exit_code / signal / timed_out / truncated / stdout_bytes / duration_ms / isolation(enforced|unavailable) / runner；只记读数不记正文。 */
@@ -70,6 +74,7 @@ export const ENGINE_JOURNAL_EVENTS = [
   "exercise_declined", "exercise_aborted", "exercise_generated", "exercise_started", "exercise_anchor", "exercise_model_reply", "token_usage", "file_read", "code_search",
   "mcp_call", "skill_read",
   "turn_text", "model_call", "turn_invariant", "turn_asked", "loop_round", "turn_context", "turn_aborted", "exercise_run",
+  "request_header", "context_injected",
   "session_created", "session_deleted", "code_egress",
   "diagram_created", "diagram_edited", "diagram_renamed", "diagram_deleted", "diagram_restored",
   "message_deleted",

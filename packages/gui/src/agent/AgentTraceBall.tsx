@@ -316,11 +316,14 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
   );
 }
 
-const TIMELINE_LABEL: Record<TraceStep["kind"], string> = { turn: "输入", model: "模型", tool: "工具" };
+const TIMELINE_LABEL: Record<TraceStep["kind"], string> = { turn: "输入", model: "模型", tool: "工具", context: "上下文" };
 
 /** turn 步显示为「用户」（一条输入）；其余同名。 */
-function kindLabel(kind: TraceStep["kind"]): string {
-  return kind === "turn" ? "用户" : kind === "model" ? "模型" : "工具";
+function kindLabel(step: TraceStep): string {
+  if (step.kind === "turn") return "用户";
+  if (step.kind === "model") return "模型";
+  if (step.kind === "tool") return "工具";
+  return step.source === "system" ? "系统" : "上下文";
 }
 
 /** 步级时间轴：每步一条按起止摆位的胶囊，并行工具分泳道；点胶囊跳到那一步。 */
@@ -411,7 +414,7 @@ function TraceRow({ step, runId, selected, onSelect }: { step: TraceStep; runId:
   const content = (
     <>
       <StepStatus step={step} />
-      <span className={`trace-step-kind ${step.kind}`}>{kindLabel(step.kind)}</span>
+      <span className={`trace-step-kind ${step.kind}`}>{kindLabel(step)}</span>
       <span className="trace-step-label" title={step.label}>{label}</span>
       <span className="trace-step-meta">{stepMeta(step)}</span>
       <span className="trace-chevron"><Icon name="arrowRight" size={12} /></span>
@@ -427,7 +430,7 @@ function TraceRow({ step, runId, selected, onSelect }: { step: TraceStep; runId:
 function stepMatches(step: TraceStep, needle: string, failedOnly: boolean): boolean {
   if (failedOnly && step.status !== "error") return false;
   if (!needle) return true;
-  return [step.label, step.detail, step.tool, step.reply, step.args, step.result, step.stepId]
+  return [step.label, step.detail, step.tool, step.reply, step.args, step.result, step.text, step.stepId]
     .some((value) => Boolean(value) && value!.toLowerCase().includes(needle));
 }
 
@@ -474,11 +477,11 @@ function TraceInspector({ run, step, canLocate, onLocate, onClose }: { run: Trac
     ...(step.tool ? [["工具", step.tool] as [string, string]] : []),
     ...(step.stepId ? [["步号", step.stepId] as [string, string]] : [])
   ];
-  const hasRaw = Boolean(step.args || step.result || step.reply);
+  const hasRaw = Boolean(step.args || step.result || step.reply || step.text);
   return (
     <aside className="trace-inspector" aria-label="步骤详情">
       <div className="trace-inspector-head">
-        <span className={`trace-step-kind ${step.kind}`}>{kindLabel(step.kind)}</span>
+        <span className={`trace-step-kind ${step.kind}`}>{kindLabel(step)}</span>
         <span className="trace-inspector-title" title={step.label}>{step.label}</span>
         <button type="button" className="icon-btn" aria-label="关闭详情" title="关闭" onClick={onClose}><Icon name="x" size={12} /></button>
       </div>
@@ -487,6 +490,7 @@ function TraceInspector({ run, step, canLocate, onLocate, onClose }: { run: Trac
           <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
         ))}
       </dl>
+      {step.text ? <InspectSection label="正文" text={step.text} /> : null}
       {step.args ? <InspectSection label="参数" text={step.args} /> : null}
       {step.result ? <InspectSection label="返回" text={step.result} /> : null}
       {step.reply ? <InspectSection label="回复" text={step.reply} /> : null}

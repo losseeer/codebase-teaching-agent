@@ -3,7 +3,7 @@ import type { TeachingPolicy, TutorMessage } from "@codebase-tutor/domain";
 
 import { HISTORY_KEEP_EARLIEST_MESSAGES, HISTORY_KEEP_RECENT_MESSAGES } from "../adapter/outbound/llm/conversation.js";
 import type { ScopeRef } from "../source/scope-ref.js";
-import { assembleContext } from "./context-teaching.js";
+import { assembleContext, assembleContextParts } from "./context-teaching.js";
 
 /**
   对话历史进教学上下文有两种形态：窗口装得下时保留整段原文，
@@ -71,5 +71,15 @@ describe("assembleContext 的对话历史", () => {
     const citing = assembleContext({ scope, policy, history, query: "蓝绿发布锚点在哪一行？" });
     expect(citing).toContain("蓝绿发布锚点：它落在 registry.ts");
     expect(citing).toContain("与本轮提问最相关的 1 条");
+  });
+});
+
+describe("assembleContextParts 的分段", () => {
+  it("各段按空行拼回去就是 assembleContext 的文本，来源可辨", () => {
+    const history = [msg("user", "这个模块做什么？", 1), msg("assistant", "读配置。", 2)];
+    const parts = assembleContextParts({ scope, policy, history, query: "这个模块做什么？" });
+    expect(parts.parts.map((part) => part.text).join("\n\n")).toBe(parts.text);
+    expect(parts.parts.map((part) => part.source)).toEqual(["scope", "rules", "history"]);
+    expect(parts.parts[0]!.text).toBe("当前教学域: 文件 src/main.ts");
   });
 });

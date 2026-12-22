@@ -27,6 +27,7 @@ import {
 import { type MapChatProgress, type ScopedChatResult, type ScopedChatTurn, mapChat, practiceChat } from "../../turn/run-turn.js";
 import { PRACTICE_FACE_PLAN } from "../../exercises/turn-faces.js";
 import { turnTextPayload } from "@codebase-tutor/domain";
+import { appendPromptJournal } from "../../turn/prompt-snapshot.js";
 import { REPOSITORY_NOT_MOUNTED, lightLlm, repositoryOr404 } from "../../infrastructure/composition-root.js";
 import { traceEngine } from "@codebase-tutor/platform";
 import { profileStore } from "../../infrastructure/composition-root.js";
@@ -118,7 +119,10 @@ export async function runMapChat(
         ? { ask: { facets: askGiven ? (["range", "goal"] as AskFacet[]) : [], resume: { toolCallId: input.resumeAsk, answer: turn.question } } }
         : askGiven ? { ask: { facets: ["range", "goal"] as AskFacet[] } } : {}),
       threadId: turn.threadId,
-      trace: { repositoryId: repository.index.repositoryId, ...(turn.threadId ? { threadId: turn.threadId } : {}), prompt: turn.question },
+      trace: {
+        repositoryId: repository.index.repositoryId, ...(turn.threadId ? { threadId: turn.threadId } : {}), prompt: turn.question,
+        onRequest: (header) => appendPromptJournal(threadJournal, turn.threadId, { scene: "map_chat", model: provider.modelVersion, header })
+      },
       onModelCall: (call) => threadJournal.append("model_call", modelCallPayload(call), turn.threadId),
       onProgress: (progress: MapChatProgress) => stream.send(progress),
       diagram: setDiagramToolFor(repository, overlayDatabase, turn.threadId, input.diagramId, (diagram) => { writtenDiagram = diagram; }),
@@ -200,7 +204,10 @@ export async function runPracticeChat(repositoryId: string, turn: PracticeTurn, 
     profile: profileStore.profileForPrompt(),
     repoPath: repository.path, exercise: turn.exercise, content: turn.question, history: turn.history, provider, explainMode: turn.explainMode,
     ...(turn.threadId ? { threadId: turn.threadId } : {}),
-    trace: { repositoryId: repository.index.repositoryId, ...(turn.threadId ? { threadId: turn.threadId } : {}), prompt: turn.question },
+    trace: {
+      repositoryId: repository.index.repositoryId, ...(turn.threadId ? { threadId: turn.threadId } : {}), prompt: turn.question,
+      onRequest: (header) => appendPromptJournal(journal, turn.threadId, { scene: "practice_chat", model: provider.modelVersion, header })
+    },
     onModelCall: (call) => journal.append("model_call", modelCallPayload(call), turn.threadId),
     ...(skills ? { skills } : {}),
     onProgress: (progress: MapChatProgress) => stream.send(progress),

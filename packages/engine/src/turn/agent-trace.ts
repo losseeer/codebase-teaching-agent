@@ -10,6 +10,7 @@ let seq = 0;
 const REPLY_CHARS = 5_000;
 const ARGS_CHARS = 2_000;
 const RESULT_CHARS = 5_000;
+const TEXT_CHARS = 16_000;
 
 function clipMasked(text: string | undefined, max: number): string | undefined {
   if (!text) return undefined;
@@ -19,10 +20,11 @@ function clipMasked(text: string | undefined, max: number): string | undefined {
 }
 
 export function emitAgentTrace(step: Omit<AgentTracePayload, "seq" | "at">): void {
-  const { label, detail, reply, args, result, ...rest } = step;
+  const { label, detail, reply, args, result, text, ...rest } = step;
   const replyText = clipMasked(reply, REPLY_CHARS);
   const argsText = clipMasked(args, ARGS_CHARS);
   const resultText = clipMasked(result, RESULT_CHARS);
+  const textText = clipMasked(text, TEXT_CHARS);
   broadcast({
     type: "agent.trace",
     payload: {
@@ -32,6 +34,8 @@ export function emitAgentTrace(step: Omit<AgentTracePayload, "seq" | "at">): voi
       ...(replyText ? { reply: replyText } : {}),
       ...(argsText ? { args: argsText } : {}),
       ...(resultText ? { result: resultText } : {}),
+      ...(textText ? { text: textText } : {}),
+      ...(step.truncated || (text && textText !== text) ? { truncated: true } : {}),
       seq: ++seq,
       at: new Date().toISOString()
     }
