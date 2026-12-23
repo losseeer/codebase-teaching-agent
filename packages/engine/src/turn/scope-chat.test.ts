@@ -349,7 +349,7 @@ describe("practiceChat", () => {
     const user = calls[0].user ?? "";
     expect(user).toContain("学习者: 这题选什么？");
     expect(user).toContain("助手: 建议选 config.ts");
-    expect(user.indexOf("最近对话")).toBeGreaterThan(user.indexOf("练习上下文："));
+    expect(user.indexOf("最近对话")).toBeGreaterThan(user.indexOf("题型："));
     expect(user.indexOf("最近对话")).toBeLessThan(user.indexOf("学习者的追问："));
     const fresh = fakeProvider();
     await practiceChat({ repoPath: import.meta.dirname, exercise, content: "问", provider: fresh.provider, });

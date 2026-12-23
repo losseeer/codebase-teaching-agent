@@ -10,7 +10,7 @@ import { useAgentSurface } from "./useAgentSurface";
 import { useAgentTrace, type TraceRun, type TraceStep } from "./useAgentTrace";
 import { inScope } from "./traceScope";
 import { useTraceHistory } from "./useTraceHistory";
-import { formatTraceDuration, layoutTraceTimeline, traceStepBeginMs, traceStepKey } from "./traceTimeline";
+import { compareTraceSteps, formatTraceDuration, layoutTraceTimeline, traceStepKey } from "./traceTimeline";
 
 const SCENE_LABEL: Record<string, string> = { "teaching.turn": "代码问答", "map.chat": "架构全景", "practice.chat": "练习答疑", "practice.generate": "出题" };
 const SCOPE_LABEL: Record<AgentScope, string> = { map: "架构全景", teaching: "代码问答", practice: "练习" };
@@ -162,7 +162,7 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
   };
   const visibleGeneration = shownGenerations.find((run) => run.runId === generationId) ?? shownGenerations.find((run) => run.status === "running") ?? shownGenerations[0];
   // 同一会话合成一条流水；轮次按原会话顺序编号
-  const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort((a, b) => traceStepBeginMs(a) - traceStepBeginMs(b) || a.at.localeCompare(b.at));
+  const stepsOfRun = (run: TraceRun): TraceStep[] => [...run.steps].sort(compareTraceSteps);
   const sessionSteps = shownChat.flatMap(stepsOfRun);
   const roundOf = new Map(chatRuns.map((run, index) => [run.runId, index + 1]));
   // 时间轴块只带 step：反查所属运行再跳行
@@ -226,7 +226,7 @@ function TraceModal({ runs, repositoryId, scope, threadId, practiceOperation, on
                     className="text-input trace-search"
                     type="search"
                     value={query}
-                    placeholder="搜索步骤：标签、参数、返回、回复"
+                    placeholder="搜索步骤：标签、正文、参数、返回、回复"
                     aria-label="搜索轨迹步骤"
                     onChange={(event) => setQuery(event.target.value)}
                   />
@@ -400,7 +400,7 @@ function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: Trac
 }
 
 function RunView({ run, selectedKey, onSelect }: { run: TraceRun; selectedKey?: string | null; onSelect: (run: TraceRun, step: TraceStep) => void }): ReactElement {
-  const steps = [...run.steps].sort((a, b) => traceStepBeginMs(a) - traceStepBeginMs(b) || a.at.localeCompare(b.at));
+  const steps = [...run.steps].sort(compareTraceSteps);
   return (
     <>
       <div className="trace-run-head">

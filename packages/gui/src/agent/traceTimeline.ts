@@ -25,6 +25,7 @@ const IDLE_GAP_CAP_MS = 8_000;
 const MARK_WIDTH_PX: Record<TimelineRow["kind"], number> = { turn: 6, model: 10, tool: 6 };
 const MARK_GAP_PX = 2;
 const KIND_RANK: Record<TimelineRow["kind"], number> = { turn: 0, model: 1, tool: 2 };
+const STEP_KIND_RANK: Record<string, number> = { turn: 0, context: 1, model: 2, tool: 3 };
 
 export function formatTraceDuration(ms?: number): string {
   if (ms === undefined || !Number.isFinite(ms)) return "";
@@ -40,6 +41,13 @@ export function traceStepKey(step: { stepId?: string; seq?: number; kind?: strin
 export function traceStepBeginMs(step: Pick<TimelineStep, "at" | "ms">): number {
   const time = Date.parse(step.at);
   return (Number.isFinite(time) ? time : 0) - (step.ms ?? 0);
+}
+
+/** 步列表排序：开始时刻优先；同起点时 turn（整轮跨度）排最前，避免被首条模型步挤到后面。 */
+export function compareTraceSteps(left: Pick<TimelineStep, "kind" | "at" | "ms">, right: Pick<TimelineStep, "kind" | "at" | "ms">): number {
+  return traceStepBeginMs(left) - traceStepBeginMs(right)
+    || (STEP_KIND_RANK[left.kind] ?? 9) - (STEP_KIND_RANK[right.kind] ?? 9)
+    || left.at.localeCompare(right.at);
 }
 
 /** 三轨按事件顺序排成槽位流（对齐 DSH），不按耗时拉长；总时长仍按活跃并集，耗时见 hover/详情。 */

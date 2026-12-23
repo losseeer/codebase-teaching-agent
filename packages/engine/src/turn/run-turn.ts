@@ -290,8 +290,9 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
       completion = await input.provider.complete({ system: input.system, user: input.user, maxTokens: input.maxTokens, temperature: input.temperature, scene: input.scene, ...(input.signal ? { signal: input.signal } : {}) });
     } catch (error) {
       const ms = Date.now() - modelStartedAt;
-      input.onModelCall?.({ scene: input.scene, stepId, round: 1, ms, outcome: input.signal?.aborted || isLlmAborted(error) ? "aborted" : "error" });
-      emit({ kind: "model", status: "error", stepId, label: "模型调用失败", round: 1, model: input.provider.modelVersion, ms, ...(error instanceof Error ? { detail: error.message } : {}) });
+      const aborted = input.signal?.aborted === true || isLlmAborted(error);
+      input.onModelCall?.({ scene: input.scene, stepId, round: 1, ms, outcome: aborted ? "aborted" : "error" });
+      emit({ kind: "model", status: aborted ? "aborted" : "error", stepId, label: aborted ? "已停止" : "模型调用失败", round: 1, model: input.provider.modelVersion, ms, ...(error instanceof Error ? { detail: error.message } : {}) });
       throw error;
     }
     const modelMs = Date.now() - modelStartedAt;

@@ -300,11 +300,12 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
       return result;
     } catch (error) {
       const ms = Date.now() - startedAt;
+      const aborted = isLlmAborted(error) || input.signal?.aborted === true;
       input.onModelCall?.({
         ...(input.scene ? { scene: input.scene } : {}),
-        stepId, round, ms, outcome: isLlmAborted(error) || input.signal?.aborted ? "aborted" : "error"
+        stepId, round, ms, outcome: aborted ? "aborted" : "error"
       });
-      input.onTrace?.({ kind: "model", status: "error", stepId, label: "模型调用失败", round, model: provider.modelVersion, ms, ...(error instanceof Error ? { detail: error.message } : {}) });
+      input.onTrace?.({ kind: "model", status: aborted ? "aborted" : "error", stepId, label: aborted ? "已停止" : "模型调用失败", round, model: provider.modelVersion, ms, ...(error instanceof Error ? { detail: error.message } : {}) });
       throw error;
     }
   };

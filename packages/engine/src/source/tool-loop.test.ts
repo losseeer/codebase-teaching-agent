@@ -238,24 +238,30 @@ describe("completeWithReadTool 的逐次模型调用记录", () => {
     expect(calls.every((call) => typeof call.ms === "number" && call.ms >= 0)).toBe(true);
   });
 
-  it("调用失败与中止各记一条对应 outcome", async () => {
+  it("调用失败与中止各记一条对应 outcome，实时轨迹与 journal 口径一致", async () => {
     const failed: ModelCallRecord[] = [];
+    const failedTrace: ToolTraceStep[] = [];
     await runLoop({
       provider: { name: "scripted", modelVersion: "scripted:v1", complete: async () => { throw new Error("端点 500"); } },
       repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2,
-      onModelCall: (call) => failed.push(call)
+      onModelCall: (call) => failed.push(call),
+      onTrace: (step) => failedTrace.push(step)
     }).catch(() => undefined);
     expect(failed).toHaveLength(1);
     expect(failed[0]).toMatchObject({ stepId: "m1", round: 1, outcome: "error" });
+    expect(failedTrace.at(-1)).toMatchObject({ kind: "model", status: "error", label: "模型调用失败" });
 
     const aborted: ModelCallRecord[] = [];
+    const abortedTrace: ToolTraceStep[] = [];
     await runLoop({
       provider: { name: "scripted", modelVersion: "scripted:v1", complete: async () => { throw new LlmAbortedError(); } },
       repoPath, system: "s", user: "u", maxTokens: 100, temperature: 0, maxRounds: 2,
-      onModelCall: (call) => aborted.push(call)
+      onModelCall: (call) => aborted.push(call),
+      onTrace: (step) => abortedTrace.push(step)
     }).catch(() => undefined);
     expect(aborted).toHaveLength(1);
     expect(aborted[0]).toMatchObject({ stepId: "m1", round: 1, outcome: "aborted" });
+    expect(abortedTrace.at(-1)).toMatchObject({ kind: "model", status: "aborted", label: "已停止" });
   });
 });
 

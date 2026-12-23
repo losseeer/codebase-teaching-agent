@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTraceDuration, layoutTraceTimeline, type TimelineStep } from "./traceTimeline";
+import { compareTraceSteps, formatTraceDuration, layoutTraceTimeline, type TimelineStep } from "./traceTimeline";
 
 const at = (second: number): string => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
 const step = (patch: Partial<TimelineStep> & { kind: TimelineStep["kind"]; seq: number }): TimelineStep => ({
@@ -112,5 +112,15 @@ describe("layoutTraceTimeline（顺序槽位流，对齐 DSH）", () => {
     expect(formatTraceDuration(240)).toBe("240ms");
     expect(formatTraceDuration(1500)).toBe("1.5s");
     expect(formatTraceDuration(75_000)).toBe("1m15s");
+  });
+});
+
+describe("compareTraceSteps", () => {
+  it("同开始时刻时 turn 步排在首条模型步之前", () => {
+    const sorted = [
+      step({ kind: "model", seq: 1, at: at(20), ms: 10000, stepId: "m1" }),
+      step({ kind: "turn", seq: 2, at: at(20), ms: 10000, stepId: "journal-input" })
+    ].sort(compareTraceSteps);
+    expect(sorted.map((item) => item.kind)).toEqual(["turn", "model"]);
   });
 });

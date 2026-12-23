@@ -13,7 +13,7 @@ export type ReadToolProgress = Exclude<ScopedStreamProgress, { type: "delta" } |
 /** 一次模型或工具调用的轨迹帧；归属由装配层补。 */
 export interface ToolTraceStep {
   kind: "model" | "tool";
-  status: "start" | "ok" | "error";
+  status: "start" | "ok" | "error" | "aborted";
   stepId: string;
   label: string;
   detail?: string;
