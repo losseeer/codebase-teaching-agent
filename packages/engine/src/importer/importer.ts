@@ -30,7 +30,7 @@ import { traceEngine } from "@codebase-tutor/platform";
 /** `analyze` 的产物，不含挂载态字段。 */
 type AnalyzedRepository = Omit<ImportedRepository, "watcher" | "freshness" | "watch" | "audit" | "chatStore">;
 
-/** 摘要批次并发：接口参数优先，其次 `TUTOR_SUMMARY_CONCURRENCY`，默认 4；钳在 1..8。 */
+/** 摘要批次并发数：优先使用接口参数，其次 `TUTOR_SUMMARY_CONCURRENCY`，默认 4，并限制在 1~8。 */
 function summaryConcurrencyOf(value?: number): number {
   const env = Number(process.env.TUTOR_SUMMARY_CONCURRENCY ?? "");
   const raw = typeof value === "number" && Number.isFinite(value) && value >= 1
@@ -99,7 +99,7 @@ function writeRegistry(paths: string[]): void {
   renameSync(temp, file);
 }
 
-/** 记进地址簿并挪到末尾（最近使用在后）。 */
+/** 加入地址簿并移到末尾（最近使用的排在后面）。 */
 function rememberRepository(repositoryPath: string): void {
   writeRegistry([...readRegistry().filter((item) => item !== repositoryPath), repositoryPath]);
 }
@@ -155,7 +155,7 @@ function stampAndDiff(repositoryPath: string, index: RepositoryIndex, digests?: 
   return { versionStamp: `content:${hash(contents.join("\n")).slice(0, 24)}`, changedFiles };
 }
 
-/** 收录集与每文件内容哈希是否全等；任一侧缺 `contentHash` 按不一致处理。 */
+/** 判断收录的文件集合与内容哈希是否完全一致；任一侧缺少 `contentHash` 都视为不一致。 */
 export function sameIngestedContent(previous: RepositoryIndex, next: RepositoryIndex): boolean {
   if (previous.files.length !== next.files.length) return false;
   const incoming = new Map(next.files.map((file) => [file.path, file.contentHash]));
@@ -166,7 +166,7 @@ export function sameIngestedContent(previous: RepositoryIndex, next: RepositoryI
   });
 }
 
-/** 新鲜度判定（只报告，不自动重分析）：内容不等 = stale，HEAD 移动 = drifted，无 HEAD 记录 = unknown。 */
+/** 新鲜度判定（只报告，不自动重分析）：内容不一致为 stale，HEAD 变化为 drifted，无 HEAD 记录为 unknown。 */
 function judgeFreshness(repositoryPath: string, index: RepositoryIndex, analysis: RepositoryAnalysis): RepositoryFreshness {
   const { versionStamp, changedFiles } = stampAndDiff(repositoryPath, index);
   const headNow = gitHeadOf(repositoryPath);
@@ -201,7 +201,7 @@ export class ImportService extends EventEmitter {
   /** 已挂载仓库的 LRU 序（最近使用在后）。 */
   private readonly lru: string[] = [];
   private queue = Promise.resolve();
-  /** 每个仓库至多一轮重分析在途；running 期间新路径先累积，本轮结束后合并跑。 */
+  /** 每个仓库同一时间最多一轮重分析；运行期间的新路径先累积，本轮结束后合并再跑。 */
   private readonly reanalysisQueues = new Map<string, { running: Promise<void>; pending: Set<string> }>();
   /** 挂起登记独立于挂载态，驱逐与重新挂载都不丢。 */
   private readonly watchPaused = new Map<string, { until: number; timer?: ReturnType<typeof setTimeout> }>();
@@ -228,7 +228,7 @@ export class ImportService extends EventEmitter {
     return [...this.repositories.values()];
   }
 
-  /** 被驱逐的仓仍能读到它留下的线程。 */
+  /** 即使仓库已被驱逐，仍可读取它之前留下的线程。 */
   chatStore(repositoryPath: string): ChatStore {
     return chatStoreFor(repositoryPath);
   }
@@ -238,7 +238,7 @@ export class ImportService extends EventEmitter {
     return auditLineFor(repositoryPath, repositoryId);
   }
 
-  /** 不读任何产物；只有挂载项带挂载时算好的新鲜度。 */
+  /** 不读取仓库产物；只有已挂载项才带有挂载时计算的新鲜度。 */
   catalog(): RepositoryCatalogEntry[] {
     const paths = readRegistry();
     for (const repository of this.repositories.values()) if (!paths.includes(repository.path)) paths.push(repository.path);
@@ -267,7 +267,7 @@ export class ImportService extends EventEmitter {
     });
   }
 
-  /** 懒挂载；失败不触发重分析。 */
+  /** 按需挂载仓库；挂载失败不会触发重分析。 */
   ensureMounted(repositoryId: string): { ok: true; repository: ImportedRepository } | { ok: false; reason: RepositoryMountReason; message: string } {
     const live = this.repositories.get(repositoryId);
     if (live) {
@@ -303,23 +303,23 @@ export class ImportService extends EventEmitter {
     return { ok: true, repository };
   }
 
-  /** `deleteArtifacts` 只删仓根 `.tutor/`，不动全局日志。 */
+  /** `deleteArtifacts` 只删除仓库根目录下的 `.tutor/`，不会改动全局日志。 */
   forget(repositoryId: string, deleteArtifacts = false): { artifacts?: "removed" | "absent" | "refused" } {
     const path = readRegistry().find((item) => catalogRepositoryId(item) === repositoryId);
     this.unmountOne(repositoryId);
     dropFromRegistry(repositoryId);
-    // artifacts：removed 已删除、absent 本来没有、refused 未删除
+    // artifacts 状态：removed 表示已删除，absent 表示原本不存在，refused 表示拒绝删除。
     if (!deleteArtifacts) return {};
     if (!path || !isAbsolute(path)) return { artifacts: "refused" };
     try {
       const target = realpathSync(join(path, ".tutor"));
-      // 只删仓根下那个叫 .tutor 的真实目录；指向别处或不是目录就拒。
+      // 只删除仓库根目录下名为 .tutor 的真实目录；路径指向别处或不是目录时拒绝。
       if (!target.startsWith(`${realpathSync(path)}${sep}`) || !statSync(target).isDirectory()) return { artifacts: "refused" };
       rmSync(target, { recursive: true, force: true });
       traceEngine("mount", { repositoryId, phase: "artifacts_removed", path: target }, { traceId: null });
       return { artifacts: existsSync(target) ? "refused" : "removed" };
     } catch (error) {
-      // ENOENT = 本来没有；EACCES/EPERM = 没删成。
+      // ENOENT 表示原本不存在；EACCES/EPERM 表示删除失败。
       if ((error as { code?: string }).code === "ENOENT") return { artifacts: "absent" };
       console.warn(`[importer] ${path} 的 .tutor 没删掉：${String(error)}`);
       traceEngine("mount", { repositoryId, phase: "artifacts_remove_failed", error: String(error) }, { traceId: null });
@@ -327,19 +327,19 @@ export class ImportService extends EventEmitter {
     }
   }
 
-  /** 清内存；地址簿与磁盘产物不动。 */
+  /** 清理内存状态，地址簿和磁盘上的产物保持不变。 */
   closeAll(): void {
     for (const repositoryId of [...this.repositories.keys()]) this.unmountOne(repositoryId);
     for (const entry of this.watchPaused.values()) if (entry.timer) clearTimeout(entry.timer);
     this.watchPaused.clear();
   }
 
-  /** 挂载并开监听；LRU 驱逐只移出内存，磁盘产物不动。 */
+  /** 挂载仓库并开始监听；LRU 驱逐只从内存移出，不删除磁盘产物。 */
   private attach(repository: AnalyzedRepository): ImportedRepository {
     const repositoryId = repository.index.repositoryId;
     const previous = this.repositories.get(repositoryId);
     previous?.watcher?.close();
-    // 换句柄时才关旧的；增量重分析传入同一份句柄
+    // 只有更换句柄时才关闭旧句柄；增量重分析传入的是同一份句柄。
     if (previous && previous.handle !== repository.handle) previous.handle.close();
     const paused = this.watchPaused.has(repositoryId);
     if (paused) traceEngine("mount", { repositoryId, phase: "watch_skipped_paused" }, { traceId: null });
@@ -378,7 +378,7 @@ export class ImportService extends EventEmitter {
     return { watcher, watch };
   }
 
-  /** 关掉该仓的 fs 监听，到点自动恢复。 */
+  /** 暂停该仓库的文件系统监听，到期后自动恢复。 */
   pauseWatching(repositoryId: string, ttlMs = WATCH_PAUSE_DEFAULT_MS): { paused: boolean; until: number } {
     const until = Date.now() + Math.min(WATCH_PAUSE_MAX_MS, Math.max(WATCH_PAUSE_MIN_MS, pauseWindow(ttlMs)));
     const previous = this.watchPaused.get(repositoryId);
@@ -396,7 +396,7 @@ export class ImportService extends EventEmitter {
     return { paused: true, until };
   }
 
-  /** 恢复监听；未挂载的仓只清登记，下次挂载时按常规起。 */
+  /** 恢复监听；未挂载的仓库只清除登记，下次挂载时按常规启动。 */
   resumeWatching(repositoryId: string): { paused: boolean; woken: boolean } {
     const previous = this.watchPaused.get(repositoryId);
     if (previous?.timer) clearTimeout(previous.timer);
@@ -411,7 +411,7 @@ export class ImportService extends EventEmitter {
     return { paused: false, woken: true };
   }
 
-  /** 此刻的挂起读数；到点即视为已恢复。 */
+  /** 当前暂停状态；到期后视为已恢复。 */
   watchPauseOf(repositoryId: string): { paused: boolean; until?: number } {
     const entry = this.watchPaused.get(repositoryId);
     if (!entry) return { paused: false };
@@ -422,7 +422,7 @@ export class ImportService extends EventEmitter {
     return { paused: true, until: entry.until };
   }
 
-  /** 关监听并移出内存；不清 L2 层缓存。 */
+  /** 关闭监听并移出内存，不清除 L2 缓存。 */
   private evictBeyondLru(): void {
     while (this.lru.length > maxMounted()) {
       const oldest = this.lru.shift();
@@ -436,7 +436,7 @@ export class ImportService extends EventEmitter {
   private unmountOne(repositoryId: string): void {
     const repository = this.repositories.get(repositoryId);
     repository?.watcher?.close();
-    // 句柄按引用计数关闭，在途请求未清零时不真关
+    // 句柄按引用计数关闭；还有在途请求时不真正关闭。
     repository?.handle.close();
     this.repositories.delete(repositoryId);
     const position = this.lru.indexOf(repositoryId);
@@ -452,7 +452,7 @@ export class ImportService extends EventEmitter {
       const imported = await this.analyze(job.repositoryPath, (phase, progress, message) => this.update(job, phase, progress, message), job.summaryHeaderComments, undefined, undefined, job.summaryConcurrency);
       const { index, estimate, analysis, handle } = imported;
 
-      // 句柄沿用 analyze 那一份，不再开第二个连接。
+      // 沿用 analyze 阶段创建的句柄，不重新打开第二个连接。
       this.attach({ path: job.repositoryPath, index, estimate, analysis, handle });
       job.repositoryId = index.repositoryId;
       try {
@@ -474,7 +474,7 @@ export class ImportService extends EventEmitter {
     }
   }
 
-  /** 句柄生命周期：新建失败就地关一次；复用挂载句柄时只由卸载关。 */
+  /** 句柄生命周期：新建失败时立即关闭；复用挂载句柄时只在卸载时关闭。 */
   private async analyze(repositoryPath: string, progress: (phase: ImportJob["phase"], value: number, message: string) => void, summaryHeaderComments?: boolean, preScanned?: RepositoryScan, existing?: RepositoryHandle, summaryConcurrency?: number): Promise<AnalyzedRepository> {
     const handle = existing ?? new RepositoryHandle(repositoryPath, catalogRepositoryId(repositoryPath));
     try {
@@ -493,20 +493,20 @@ export class ImportService extends EventEmitter {
     const versionStamp = contentVersion(repositoryPath, index, scan.digests);
     handle.db.state.saveIndex(index);
     progress("summarizing", 40, "正在并行生成摘要与结构分析");
-    // 摘要口径与预算共用这一份每仓设置
+    // 摘要与预算判断共用这一份每仓库设置。
     let storedSettings = handle.db.state.settings<{ monthlyBudgetUsd?: number; summaryHeaderComments?: boolean }>(index.repositoryId);
-    // 读-合并-写保住其它键。
+    // 按读取、合并、写入的顺序更新，保留其他字段。
     if (summaryHeaderComments !== undefined) {
       storedSettings = { ...(storedSettings ?? {}), summaryHeaderComments };
       handle.db.state.saveSettings(index.repositoryId, storedSettings);
     }
     const withHeaderComments = summaryHeaderComments ?? storedSettings?.summaryHeaderComments === true;
     const budgetUsd = storedSettings?.monthlyBudgetUsd ?? defaultMonthlyBudgetUsd;
-    // 单价未配时花费为 0，闸门视为未超线
+    // 未配置单价时花费按 0 计算，预算检查视为未超限。
     const lightProvider = budgetExceeded(repositoryPath, budgetUsd) ? undefined : buildLlmRuntimeProvider("light");
     const provider = createSummaryProvider({ llm: lightProvider, withHeaderComments });
     // 两条链共用同一份 baseGraph。
-    // 语法解析器须在建图前就绪；失败不抛错，由 graph 记录回落原因。
+    // 语法解析器必须在建图前就绪；初始化失败时不抛错，由 graph 记录回退原因。
     await loadSymbolParser();
     const baseGraph = buildDependencyGraph(repositoryPath, index.files);
     const summaryJournal = new Journal(repositoryPath, index.repositoryId);
@@ -598,7 +598,7 @@ export class ImportService extends EventEmitter {
     if (!current) return;
     const startedAt = Date.now();
     let impactedPaths: string[] = [];
-    /** 整轮跨多个 await；期间驱逐或移出地址簿都不能关掉这份连接。 */
+    /** 整轮重分析跨多个 await；期间即使仓库被驱逐或移出地址簿，也不能关闭这份连接。 */
     current.handle.pin();
     try {
       const rescan = scanRepositoryWithDigests(current.path);
@@ -617,7 +617,7 @@ export class ImportService extends EventEmitter {
       current.handle.db.state.saveAnalysis(next.analysis);
       this.repositories.set(repositoryId, { ...next, audit: current.audit, chatStore: current.chatStore, watcher: current.watcher, watch: current.watcher?.watchStatus ?? current.watch, freshness: judgeFreshness(current.path, next.index, next.analysis) });
       this.publish({ type: "repository.updated", payload: { repositoryId, changedPaths, impactedPaths } });
-      // journal payload 只允许标量
+      // journal payload 只允许标量值。
       traceEngine("reindex", { repositoryId, changed: changedPaths.length, impacted: impactedPaths.length, ok: true }, { traceId: null, durationMs: Date.now() - startedAt });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -24,11 +24,6 @@ import { graphNeighborhood, joinList, mapContextCap, scopeSection, structurePano
 import { excerptForAnchor, excerptsWithinBudget } from "./context-excerpt.js";
 import { exerciseQaSystemPrompt, overviewSystemPrompt, teachingSystemPrompt } from "./prompts.js";
 
-/**
-  练习的标准答案与锚点不进上下文；工作区同时决定工具面过滤。
-  选中范围清单与已分析集交集为空时不注入选中范围段。
-  */
-
 export type { TeachingProgress };
 
 const practiceContextCap = () => contextShare(CONTEXT_SHARE.practiceContext);
@@ -116,7 +111,7 @@ export interface RespondOptions {
   onProgress?: (progress: TeachingProgress) => void;
   /** 外部中止信号：贯穿工具循环。 */
   signal?: AbortSignal;
-  /** 每轮工具调用前的预算闸门。 */
+  /** 每轮工具调用前的预算检查。 */
   budgetGuard?: () => string | undefined;
   checkpoint?: TurnCheckpointChannel;
   skills?: SkillsToolContext;
@@ -134,23 +129,23 @@ export interface TurnTraceContext {
   repositoryId: string;
   threadId?: string;
   prompt?: string;
-  /** 请求定稿后回调（系统提示词已含工具索引）：调用方用来落 request_header / context_injected。 */
+  /** 请求定稿（系统提示词已含工具索引）后的回调，用于写入 request_header 与 context_injected 日志。 */
   onRequest?: (header: PromptHeader) => void;
 }
 
 export interface RunTurnInput {
-  /** 工作区：过滤工具面，并决定落库与埋点的口径。 */
+  /** 工作区：决定开放哪些工具，以及数据写入与埋点的规则。 */
   scope: "teaching" | "map" | "practice";
   provider: LlmProvider;
   /** 调用方装配好的系统提示词与本轮用户消息；runTurn 直接使用，不再拼接。 */
   system: string;
   user: string;
-  /** 请求的输入分段快照；给了才发 context 轨迹帧。 */
+  /** 请求的输入分段快照；提供后才发送 context 轨迹帧。 */
   request?: PromptRequest;
   /** 输出预算；省略即取 `DEFAULT_MAX_TOKENS`。 */
   maxTokens?: number;
   temperature: number;
-  /** 场景标签，透传给每一轮调用。 */
+  /** 场景标签，透传给每一次模型调用。 */
   scene: string;
   /** 已分析仓库根：read_file 只在此范围内读取。 */
   repositoryPath?: string;
@@ -158,12 +153,12 @@ export interface RunTurnInput {
   diagram?: SetDiagramToolContext;
   facts?: FactsToolContext;
   skills?: SkillsToolContext;
-  /** 提问通道；`resume` 表示本句是回答上一回合的提问。 */
+  /** 提问通道；传入 `resume` 表示本句是在回答上一回合的提问。 */
   ask?: { facets: AskFacet[]; resume?: AskResume };
   external?: ExternalToolContext;
   checkpoint?: TurnCheckpointChannel;
   budgetGuard?: () => string | undefined;
-  /** 到上限时中断回合并保留检查点。 */
+  /** 达到上限时中断回合并保留检查点。 */
   interruptAtLimit?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: ReadToolProgress) => void;
@@ -193,7 +188,7 @@ export interface RunTurnResult {
   askClaimed?: AskClaimAudit;
 }
 
-/** 回合的唯一发射处：按工作区与通道选工具循环或单轮调用。 */
+/** 回合执行的统一入口：按工作区与可用能力选择工具循环或单轮调用。 */
 export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
   const trace = input.trace;
   const runId = trace ? currentTraceId() ?? id() : undefined;
@@ -202,7 +197,7 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
     if (!trace || !runId) return;
     emitAgentTrace({ repositoryId: trace.repositoryId, runId, ...(trace.threadId ? { threadId: trace.threadId } : {}), scene: input.scene, ...step });
   };
-  /** 请求定稿（系统提示词加完工具索引）后：发 context 轨迹帧，并回调调用方落日志。 */
+  /** 请求定稿（系统提示词已加入工具索引）后：发送 context 轨迹帧，并回调调用方写入日志。 */
   const reportRequest = (info: { system: string; tools: string[] }): void => {
     if (!trace) return;
     emit({ kind: "context", status: "ok", source: "system", label: "系统提示词", text: info.system });
@@ -309,7 +304,7 @@ export async function runTurn(input: RunTurnInput): Promise<RunTurnResult> {
 
 export async function respondWithProvider(session: TutorSession, scope: ScopeRef, learnerContent: string, provider: LlmProvider, faded?: FadedState, repositoryPath?: string, options: RespondOptions = {}): Promise<TutorReply> {
   const policy = policyFor(session.settings);
-  /** 上下文里放了哪几段仓内源码。 */
+  /** 记录上下文中引用了哪些仓库内源码。 */
   const egress: EgressCollector = [];
   const conversationAudit = { foldedMessages: 0, recalledMessages: 0 };
   const contextParts = assembleContextParts({
@@ -372,7 +367,7 @@ export async function respondWithProvider(session: TutorSession, scope: ScopeRef
   };
 }
 
-/** 绑定目录时列出的文件上限：再多也只给清单，正文交给 query_facts 与 read_file。 */
+/** 绑定目录时展示的文件数量上限；超过上限只列文件名，内容由 query_facts 与 read_file 查询。 */
 const MAX_DIR_FILES = 40;
 
 /** 架构全景工作区的一轮对话，带图结构写工具与现状快照。 */
@@ -404,7 +399,7 @@ export async function mapChat(input: { repoPath: string; analysis: RepositoryAna
     if (calls) sections.push({ source: "calls", label: "调用关系", text: calls });
   }
   if (boundDir) {
-    // 目录不做摘录（读目录没有内容）：给文件清单，职责描述由模型经 query_facts 核
+    // 目录不做摘录（读取目录没有内容）：只提供文件清单，职责描述由模型通过 query_facts 查询。
     const listed = dirFiles.slice(0, MAX_DIR_FILES);
     sections.push({ source: "dir", label: "绑定目录", text: `绑定目录 ${boundDir}（该目录下 ${dirFiles.length} 个已分析文件）：\n${listed.join("\n")}${dirFiles.length > MAX_DIR_FILES ? `\n…其余 ${dirFiles.length - MAX_DIR_FILES} 个未列出` : ""}` });
   } else if (path) {
@@ -420,7 +415,7 @@ export async function mapChat(input: { repoPath: string; analysis: RepositoryAna
   // 技能清单贴在上下文尾部，不进系统提示词
   const skillsText = input.skills?.brief ?? "";
   const system = overviewSystemPrompt({ searchAvailable: Boolean(input.search), profile: input.profile });
-  // 已占用字符数 = 系统提示词 + 代码上下文 + 技能清单。
+  // 已占用字符数为系统提示词、代码上下文与技能清单长度之和。
   const conversation = conversationBlock(input.history, input.content, system.length + context.length + (skillsText ? skillsText.length + 2 : 0));
   const conversationText = conversation.text.trimEnd();
   const segments: PromptSegment[] = [

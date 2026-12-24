@@ -15,14 +15,14 @@ export const importJobSchema = z.object({
   createdAt: z.string(),
   completedAt: z.string().optional(),
   error: z.string().optional(),
-  /** 是否参考注释导入；显式值写入该仓 settings，换口径需重新导入。 */
+  /** 是否在导入时参考注释；显式值会写入该仓库 settings，修改后需要重新导入。 */
   summaryHeaderComments: z.boolean().optional(),
-  /** 摘要批次并发；实验用，默认 4，内部钳在 1..8。 */
+  /** 摘要批次并发数；实验参数，默认 4，会限制在 1~8。 */
   summaryConcurrency: z.number().int().min(1).max(8).optional()
 });
 export type ImportJob = z.infer<typeof importJobSchema>;
 
-/** 新鲜度判定（只报告不重分析）：stale 内容不符、drifted HEAD 变而哈希没变、unknown 无 HEAD。 */
+/** 新鲜度判定（只报告，不重分析）：stale 表示内容不一致，drifted 表示 HEAD 变化但哈希未变，unknown 表示没有 HEAD。 */
 export const repositoryFreshnessVerdictSchema = z.enum(["fresh", "drifted", "stale", "unknown"]);
 
 export const repositoryFreshnessSchema = z.object({
@@ -42,20 +42,20 @@ export const repositoryCatalogEntrySchema = z.object({
   repositoryPath: z.string(),
   name: z.string(),
   mounted: z.boolean(),
-  /** 目录是否还在；不存在时条目保留并如实标注 */
+  /** 目录是否仍然存在；不存在时保留条目并如实标注。 */
   exists: z.boolean(),
-  /** 产物是否就绪（`.tutor/tutor.db` 四件套）；未挂载时不探测 */
+  /** 仓库产物是否就绪（`.tutor/tutor.db` 等四项）；未挂载时不探测。 */
   artifactsReady: z.boolean().optional(),
   freshness: repositoryFreshnessSchema.optional(),
-  /** 增量监听是否活着；仅挂载的仓有值 */
+  /** 增量监听是否正在运行；仅已挂载的仓库有值。 */
   watching: z.boolean().optional(),
-  /** 监听启动失败或中途死亡的报错原文 */
+  /** 监听启动失败或运行中退出时的错误原文。 */
   watchError: z.string().optional(),
-  /** 监听是否被人为挂起；与 watching:false（引擎故障）区分 */
+  /** 监听是否被手动暂停，用于与 watching:false（引擎故障）区分。 */
   watchPaused: z.boolean().optional(),
-  /** 挂起到何时（ISO 串）；到点自动恢复 */
+  /** 暂停截止时间（ISO 字符串）；到期后自动恢复。 */
   watchPausedUntil: z.string().optional(),
-  /** 预算闸门失效时的警告文本；仅失效时有值 */
+  /** 预算检查失效时的警告文本；仅失效时有值。 */
   budgetGateNotice: z.string().optional()
 });
 export type RepositoryCatalogEntry = z.infer<typeof repositoryCatalogEntrySchema>;
@@ -64,13 +64,13 @@ export type RepositoryCatalogEntry = z.infer<typeof repositoryCatalogEntrySchema
 export const repositoryMountReasonSchema = z.enum(["not_in_catalog", "directory_missing", "artifacts_incomplete"]);
 export type RepositoryMountReason = z.infer<typeof repositoryMountReasonSchema>;
 
-/** 线程列表按工作区分；存储值固定，别为文案改名。 */
+/** 线程列表按工作区区分；这些值会持久化，不能为了界面文案改名。 */
 export const chatScopeSchema = z.enum(["teach", "map", "practice"]);
 export type ChatScope = z.infer<typeof chatScopeSchema>;
 
 export const THREAD_TITLE_CHARS = 5;
 
-/** 首句按码点截断成标题；空白归一，空输入回空串。 */
+/** 用第一句话按码点截断作为标题；连续空白合并，空输入返回空字符串。 */
 export function threadTitleFromQuestion(question: string): string {
   const line = question.replace(/\s+/g, " ").trim();
   return [...line].slice(0, THREAD_TITLE_CHARS).join("");
@@ -80,7 +80,7 @@ export function isChatScope(value: unknown): value is ChatScope {
   return chatScopeSchema.safeParse(value).success;
 }
 
-/** 对话线程的头；正文在 chat_message，软删由列表读侧过滤。 */
+/** 对话线程的头部信息；消息正文在 chat_message 表，软删除在读取列表时过滤。 */
 export const chatThreadSchema = z.object({
   id: z.string(),
   repositoryId: z.string(),
@@ -94,14 +94,14 @@ export const chatThreadSchema = z.object({
 });
 export type ChatThread = z.infer<typeof chatThreadSchema>;
 
-/** 线程的一条消息；error 非空 = 这一轮失败，失败也入库。 */
+/** 线程中的一条消息；error 非空表示这一轮失败，失败的消息也会入库。 */
 export const chatThreadMessageSchema = z.object({
   id: z.string(),
   role: z.enum(["user", "assistant"]),
   content: z.string(),
   createdAt: z.string(),
   error: z.string().optional(),
-  /** 产出这条消息的那次运行（轨迹 runId）；旧消息没有。 */
+  /** 产出这条消息的运行 id（轨迹 runId）；历史消息可能没有。 */
   runId: z.string().optional()
 });
 export type ChatThreadMessage = z.infer<typeof chatThreadMessageSchema>;
@@ -110,7 +110,7 @@ export const costComponentSchema = z.object({
   label: z.enum(["未命中输入", "命中输入（缓存）", "输出"]),
   tokens: z.number(),
   ratePerMillionUsd: z.number(),
-  /** true = 未配置命中价，按输入价计 */
+  /** true 表示未配置缓存命中价，按输入价格计费。 */
   rateFallback: z.boolean(),
   estimatedCostUsd: z.number()
 });
@@ -125,7 +125,7 @@ export const costBucketSchema = z.object({
 });
 export type CostBucket = z.infer<typeof costBucketSchema>;
 
-/** 按自然日聚合的用量（取 journal `at` 的前 10 位）。 */
+/** 按自然日聚合的用量（取 journal 中 `at` 时间戳的前 10 位）。 */
 export const costDaySchema = z.object({
   date: z.string(),
   inputTokens: z.number(),
@@ -135,11 +135,11 @@ export type CostDay = z.infer<typeof costDaySchema>;
 
 export const costSummarySchema = z.object({
   sessionId: z.string().optional(),
-  /** 输入总用量（含命中部分，同 prompt_tokens 口径） */
+  /** 输入总用量（包含缓存命中部分，与 prompt_tokens 含义一致）。 */
   inputTokens: z.number(),
-  /** 未命中价计费的输入 = inputTokens − cacheHitTokens（逐条相减求和） */
+  /** 按未命中价计费的输入量，等于 inputTokens 减 cacheHitTokens 后逐条求和。 */
   billedInputTokens: z.number(),
-  /** 命中缓存的输入；provider 未上报为 0 */
+  /** 缓存命中的输入量；provider 未上报时为 0。 */
   cacheHitTokens: z.number(),
   outputTokens: z.number(),
   estimatedCostUsd: z.number(),
@@ -148,11 +148,11 @@ export const costSummarySchema = z.object({
   mode: z.enum(["normal", "degraded"]),
   /** 本月计入的回合数 */
   turns: z.number(),
-  /** 三档计费的逐项明细；estimatedCostUsd 就是这三项之和 */
+  /** 三档计费的逐项金额；estimatedCostUsd 等于三项之和。 */
   costComponents: z.array(costComponentSchema),
-  /** 三档单价全未配置时金额恒 0、闸门不生效（判据见 cost.ts） */
+  /** 三档单价都未配置时金额恒为 0，预算检查不生效（判据见 cost.ts）。 */
   pricingConfigured: z.boolean(),
-  /** 因预算已达上限而走本地规则（不付 token）的回合数 */
+  /** 因预算达到上限而改用本地规则（不消耗 token）的回合数。 */
   degradedTurns: z.number(),
   byScene: z.array(costBucketSchema),
   byProvider: z.array(costBucketSchema),
@@ -176,7 +176,7 @@ export const teachingProgressSchema = z.discriminatedUnion("stage", [
 ]);
 export type TeachingProgress = z.infer<typeof teachingProgressSchema>;
 
-/** 对话流帧词表的唯一登记处：新帧类先加这里，两侧有编译期穷尽守卫。 */
+/** 对话流帧类型的唯一定义位置：新增帧类型先加在这里，编译期会检查前后端是否同步。 */
 export const scopedStreamProgressSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("thinking") }),
   z.object({ type: z.literal("reading"), path: z.string() }),
@@ -203,7 +203,7 @@ export const serverEventSchema = z.object({
 });
 export type ServerEvent = z.infer<typeof serverEventSchema>;
 
-/** 运行轨迹一帧：模型回复留截断正文，工具返回不记原文。 */
+/** 运行轨迹帧：模型回复保留截断后的正文，工具返回不记录原文。 */
 export const agentTracePayloadSchema = z.object({
   repositoryId: z.string(),
   runId: z.string(),
@@ -229,14 +229,14 @@ export const agentTracePayloadSchema = z.object({
   text: z.string().optional(),
   chars: z.number().optional(),
   truncated: z.boolean().optional(),
-  /** 工具调用参数原文（已隐去敏感值，截断）；只用于详情面板，模型侧不读。 */
+  /** 工具调用参数的（脱敏、截断后）原文；仅用于详情面板，不提供给模型。 */
   args: z.string().optional(),
-  /** 工具返回内容预览（前 N 字，已隐去敏感值）；只用于详情面板。 */
+  /** 工具返回内容的预览（截取前 N 字并脱敏），仅用于详情面板。 */
   result: z.string().optional()
 });
 export type AgentTracePayload = z.infer<typeof agentTracePayloadSchema>;
 
-/** 只读能力面的工作区。与 `ChatScope` 的 teach 是两套内部词表，存储值不改。 */
+/** 只读能力面的工作区取值，与 `ChatScope` 中的 teach 属于两套词表，存储值固定。 */
 export const agentScopeSchema = z.enum(["teaching", "map", "practice"]);
 export type AgentScope = z.infer<typeof agentScopeSchema>;
 
@@ -248,7 +248,7 @@ export const agentToolEntrySchema = z.object({
   name: z.string(),
   description: z.string(),
   available: z.boolean(),
-  /** 满足额外条件才出现（提问通道、外部工具连接）。 */
+  /** 仅在满足额外条件时出现（例如连接了提问通道或外部工具）。 */
   conditional: z.boolean().optional(),
   reason: z.string().optional(),
   external: z.boolean().optional()
@@ -258,7 +258,7 @@ export type AgentToolEntry = z.infer<typeof agentToolEntrySchema>;
 /** `GET /api/repositories/:id/agent-surface` 的返回体：技能清单与当前工作区的工具面。 */
 export const agentSurfaceSchema = z.object({
   scope: agentScopeSchema,
-  /** 练习工作区的当前操作；其他工作区不给。 */
+  /** 练习工作区的当前操作；其他工作区不返回该字段。 */
   operation: practiceOperationSchema.optional(),
   directories: z.array(z.string()),
   skills: z.array(z.object({ name: z.string(), description: z.string(), directory: z.string() })),
@@ -275,7 +275,7 @@ export const traceHistoryRunSchema = z.object({
   status: z.enum(["ok", "error", "aborted", "limited"]),
   startedAt: z.string(),
   endedAt: z.string().optional(),
-  /** 出题运行的题目标签；对话运行不给（标题由当前会话决定）。 */
+  /** 出题运行的题目标签；对话运行不返回（标题由当前会话决定）。 */
   title: z.string().optional(),
   summary: z.string().optional(),
   steps: z.array(agentTracePayloadSchema)
@@ -285,7 +285,7 @@ export type TraceHistoryRun = z.infer<typeof traceHistoryRunSchema>;
 export const traceHistorySchema = z.object({ runs: z.array(traceHistoryRunSchema) });
 export type TraceHistory = z.infer<typeof traceHistorySchema>;
 
-/** 出题被拒的公开错误码；界面按它给出路，内部阶段名不进这里。 */
+/** 出题被拒时对外公开的错误码，界面据此展示处理建议；内部阶段名不会出现在这里。 */
 export const exerciseDeclineCodeSchema = z.enum(["theme_not_found"]);
 export type ExerciseDeclineCode = z.infer<typeof exerciseDeclineCodeSchema>;
 
@@ -296,7 +296,7 @@ export class ContractViolation extends Error {
   }
 }
 
-/** 校验并返回窄化后的值；失败抛 `ContractViolation`（不静默降级、不补默认值）。 */
+/** 校验并返回窄化后的值；失败时抛出 ContractViolation，不降级也不补默认值。 */
 export function checkContract<S extends z.ZodType>(contract: S, value: unknown, name: string): z.infer<S> {
   const parsed = contract.safeParse(value);
   if (parsed.success) return parsed.data;

@@ -54,7 +54,7 @@ export function parseScopedStreamFrame(raw: unknown): ScopedStreamProgress {
   return toScopedEvent(checkContract(scopedStreamProgressSchema, raw, "stream.progress"));
 }
 
-/** 缺字段取默认值；never 断言保证 shared 新增帧类型时编译不过。 */
+/** 读取字段时缺省取默认值；never 断言用于保证共享类型新增帧时编译失败。 */
 function toScopedEvent(event: ScopedStreamProgress): ScopedStreamProgress {
   switch (event.type) {
     case "thinking": return { type: "thinking" };
@@ -123,28 +123,28 @@ async function sseStream<TDone>(url: string, payload: unknown, onEvent: (event: 
 
 export type ThinkingEffort = "auto" | "off" | "low" | "high" | "max";
 
-/** 须与引擎 llm/runtime.ts 的 LLM_PROVIDERS 一致；空串 = 用 .env。 */
+/** 必须与引擎 llm/runtime.ts 中的 LLM_PROVIDERS 保持一致；空串表示使用 .env 配置。 */
 export type LlmProviderKind = "openai-compatible" | "openai";
 
-/** efforts 为该模型支持的显式档位；auto 恒可用。 */
+/** efforts 为该模型支持的显式思考档位；auto 始终可用。 */
 export interface ThinkingCapabilityInfo {
   model: string;
   style: "deepseek" | "openai" | "anthropic" | "none" | "unknown";
   efforts: Exclude<ThinkingEffort, "auto">[];
 }
 
-/** 引擎解析 .env 一次下发。 */
+/** 引擎读取 .env 后一次性下发的运行时配置。 */
 export /** 协议给的默认值（不是环境变量，也不是用户配置）。 */
 interface LlmProtocolDefaults {
   baseUrl: string;
   timeoutMs: number;
   /** 生效的上下文窗口（token）：占位符直接显示这个数。 */
   contextWindow: number;
-  /** 缺省单次输出硬顶（token，思考与正文合计）。 */
+  /** 默认单次输出上限（token，含思考与正文）。 */
   maxOutputTokens: number;
 }
 
-/** 单价某一档的来源：runtime=LLM 配置框，env=.env，unset=两层都没配。 */
+/** 单价某一档的来源：runtime 来自 LLM 配置，env 来自 .env，unset 表示两层都未配置。 */
 export type PricingSource = "runtime" | "env" | "unset";
 
 export interface LlmSettings {
@@ -159,7 +159,7 @@ export interface LlmSettings {
   hasApiKey: boolean;
   defaults: LlmProtocolDefaults;
   thinkingCapability?: ThinkingCapabilityInfo;
-  /** 空串 = 该档交给 .env；单位人民币/百万 token，字段名里的 USD 实指人民币。 */
+  /** 空串表示该项使用 .env 配置；单位为人民币/百万 token（字段名中的 USD 实际表示人民币）。 */
   inputUsdPerMillion?: string;
   outputUsdPerMillion?: string;
   cacheHitUsdPerMillion?: string;
@@ -167,14 +167,14 @@ export interface LlmSettings {
   timeoutMs?: string;
   /** 该模型的上下文窗口（token），空串 = 按环境变量与缺省。 */
   contextWindow?: string;
-  /** 该模型的单次输出上限（token，思考与正文合计），空串 = 用缺省硬顶。 */
+  /** 该模型的单次输出上限（token，含思考与正文）；空串表示使用默认上限。 */
   maxOutputTokens?: string;
   activeTimeoutMs?: number;
   timeoutRange?: { minMs: number; maxMs: number };
   /** 当前生效的三档单价（人民币 / 百万 token）。 */
   pricing?: { inputPerMillionUsd: number; cacheHitPerMillionUsd?: number; outputPerMillionUsd: number };
   pricingSources?: { input: PricingSource; output: PricingSource; cacheHit: PricingSource };
-  /** local = 配置不齐或密钥缺失。 */
+  /** local 表示配置不完整或缺少密钥。 */
   activeModel?: string;
   activeProvider?: string;
   activeMode?: "remote" | "local";
@@ -289,7 +289,7 @@ export interface DiagramWarning {
   reason: string;
 }
 
-/** failed 必须显形，不替失败的写入说「已保存」。 */
+/** failed 状态必须明确显示，写入失败时不能显示为「已保存」。 */
 export type SaveState = "synced" | "queued" | "saving" | "saved" | "failed";
 
 export const api = {
@@ -317,7 +317,7 @@ export const api = {
   /** 打开本机目录选择窗口；取消不是错误。 */
   pickDirectory: () => request<{ path?: string; canceled?: boolean }>("/api/imports/pick-directory", { method: "POST" }),
   getImport: (jobId: string) => checked<ImportJob>("import", importJobSchema, `/api/imports/${jobId}`),
-  /** 地址簿：只列不读产物。 */
+  /** 地址簿列表：只读登记信息，不读取仓库产物。 */
   listRepositories: () => checked("repositories", z.object({ repositories: z.array(repositoryCatalogEntrySchema) }), "/api/repositories"),
   mountRepository: (repositoryId: string) => request<{ repositoryId: string; repositoryPath: string; freshness: RepositoryFreshness }>(`/api/repositories/${repositoryId}/mount`, { method: "POST" }),
   /** 移出地址簿；只动引擎登记，不碰仓库里的 .tutor/。 */
@@ -329,22 +329,22 @@ export const api = {
   putProfile: (profile: string) => request<{ profile: string; path: string }>("/api/profile", { method: "PUT", body: JSON.stringify({ profile }) }),
   chatProfile: (message: string) => request<{ reply: string; profile: string }>("/api/profile/chat", { method: "POST", body: JSON.stringify({ message }) }),
   polishText: (text: string, label: string, instruction?: string) => request<{ text: string }>("/api/text/edit", { method: "POST", body: JSON.stringify({ text, label, instruction }) }),
-  /** 只读能力面；不发模型。 */
+  /** 只查询能力列表（技能与工具面），不调用模型。 */
   getAgentSurface: (repositoryId: string, scope: AgentScope, operation?: PracticeOperation) => checked<AgentSurface>("agent-surface", agentSurfaceSchema, `/api/repositories/${repositoryId}/agent-surface?scope=${scope}${operation ? `&operation=${operation}` : ""}`),
-  /** journal 按 traceId 汇总；给 threadId 时只取该会话。纯读。 */
+  /** 按 traceId 汇总 journal；传入 threadId 时只返回该会话的记录。只读操作。 */
   getTraceHistory: (repositoryId: string, scope: AgentScope, limit = 20, threadId?: string | null) => checked<TraceHistory>("trace-history", traceHistorySchema, `/api/repositories/${repositoryId}/trace?limit=${limit}&scope=${scope}${threadId ? `&threadId=${encodeURIComponent(threadId)}` : ""}`),
   getReport: (repositoryId: string) => request<{ index: RepositoryIndex; estimate: { cachedFiles: number; summarizedFiles: number; estimatedInputTokens: number; estimatedCostUsd: number; provider: string } }>(`/api/repositories/${repositoryId}/report`),
   getSource: (repositoryId: string, path: string, line: number) => request<{ path: string; line: number; content: string }>(`/api/repositories/${repositoryId}/source?path=${encodeURIComponent(path)}&line=${line}`),
   /* 画图路由只读写图元，不发模型；结构改动只经 agent 的 set_diagram。 */
   listDiagrams: (repositoryId: string) => request<{ diagrams: DiagramSummary[] }>(`/api/repositories/${repositoryId}/diagrams`),
-  /** 新建空白图；名字省略则引擎起「未命名图」并去重。 */
+  /** 新建空白图；未指定名称时由引擎生成「未命名图」并去重。 */
   createDiagram: (repositoryId: string, name?: string) => request<{ diagram: Diagram }>(`/api/repositories/${repositoryId}/diagrams`, { method: "POST", body: JSON.stringify(name ? { name } : {}) }),
   getDiagram: (repositoryId: string, diagramId: string) => request<{ diagram: Diagram; warnings: DiagramWarning[]; filesByNode: Record<string, { path: string; line: number }[]> }>(`/api/repositories/${repositoryId}/diagrams/${encodeURIComponent(diagramId)}`),
   renameDiagram: (repositoryId: string, diagramId: string, name: string) => request<{ diagram: Diagram }>(`/api/repositories/${repositoryId}/diagrams/${encodeURIComponent(diagramId)}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteDiagram: (repositoryId: string, diagramId: string) => request<{ deleted: boolean; diagramId: string }>(`/api/repositories/${repositoryId}/diagrams/${encodeURIComponent(diagramId)}`, { method: "DELETE" }),
-  /** 只送变化过的位置；不产生版本（版本只由 agent 结构改动产生）。 */
+  /** 只提交发生变化的位置，不生成新版本（版本只由 agent 修改结构时产生）。 */
   saveDiagramGeometry: (repositoryId: string, diagramId: string, positions: DiagramPosition[], groups?: DiagramPosition[]) => request<{ diagram: Diagram }>(`/api/repositories/${repositoryId}/diagrams/${encodeURIComponent(diagramId)}/geometry`, { method: "PUT", body: JSON.stringify({ positions, ...(groups ? { groups } : {}) }) }),
-  /** 回到某一版快照（index 按 versions 下标，旧→新）；引擎会再存一版，历史不截断。 */
+  /** 恢复到指定版本的快照（index 为 versions 下标，从旧到新）；引擎会新增一条恢复记录，不截断历史。 */
   restoreDiagram: (repositoryId: string, diagramId: string, index: number) => request<{ diagram: Diagram }>(`/api/repositories/${repositoryId}/diagrams/${encodeURIComponent(diagramId)}/restore`, { method: "POST", body: JSON.stringify({ index }) }),
   getPractice: (repositoryId: string) => request<PracticeSummary>(`/api/repositories/${repositoryId}/practice`),
   getLearner: (repositoryId: string) => request<RepoLearningRecord>(`/api/repositories/${repositoryId}/learner`),
@@ -360,20 +360,20 @@ export const api = {
   /** 已结束时返回 canceled=false。 */
   cancelExerciseGeneration: (repositoryId: string, jobId: string) => request<{ canceled: boolean }>(`/api/repositories/${repositoryId}/exercises/${encodeURIComponent(jobId)}/cancel`, { method: "POST" }),
   submitExercise: (repositoryId: string, exerciseId: string, answer: ExerciseAnswer) => request<ExerciseResult>(`/api/repositories/${repositoryId}/exercises/${encodeURIComponent(exerciseId)}/answer`, { method: "POST", body: JSON.stringify(answer) }),
-  /** 判分后点一次才发这一次 LLM 调用。 */
+  /** 为已提交的作答生成讲评；每次调用会发起一次 LLM 请求。 */
   explainExercise: (repositoryId: string, exerciseId: string, answer: ExerciseAnswer) => request<{ explanation: string }>(`/api/repositories/${repositoryId}/exercises/${encodeURIComponent(exerciseId)}/explain`, { method: "POST", body: JSON.stringify(answer) }),
   getCost: (repositoryId: string, sessionId?: string) => checked<CostSummary>("cost", costSummarySchema, `/api/repositories/${repositoryId}/cost${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ""}`),
   setBudget: (repositoryId: string, monthlyBudgetUsd: number) => checked<CostSummary>("budget", costSummarySchema, `/api/repositories/${repositoryId}/settings`, { method: "PUT", body: JSON.stringify({ monthlyBudgetUsd }) }),
   createSession: (repositoryId: string, scopeRef: string, settings?: TutorSettings) => request<{ session: TutorSession; recommendedSettings: RecommendedTutorSettings; faded: FadedState }>("/api/sessions", { method: "POST", body: JSON.stringify({ repositoryId, scopeRef, ...(settings ? { settings } : {}) }) }),
   updateSessionSettings: (sessionId: string, settings: TutorSettings) => request<{ settings: TutorSettings }>(`/api/sessions/${encodeURIComponent(sessionId)}/settings`, { method: "PATCH", body: JSON.stringify({ settings }) }),
-  /** 按 id 取代码问答会话；未命中时引擎从 chat_session + chat_message 重建。 */
+  /** 按 id 获取代码问答会话；未命中时由引擎从 chat_session 和 chat_message 重建。 */
   getSession: (sessionId: string) => request<TutorSession>(`/api/sessions/${encodeURIComponent(sessionId)}`),
-  // 删除是软删：行仍在库，列表与正文不可见。
-  /** 会话清单：threads 只含已发言的会话；current 回认界面正打开的那条（未发言也认）。 */
+  // 删除为软删除：数据库行保留，但列表和正文中不可见。
+  /** 会话列表：threads 只包含已有发言的会话；current 返回界面当前打开的会话（即使尚未发言也返回）。 */
   listThreads: (repositoryId: string, scope: ChatScope, current?: string) => checked("threads", z.object({ threads: z.array(chatThreadSchema), current: chatThreadSchema.nullable() }), `/api/repositories/${repositoryId}/threads?scope=${scope}${current ? `&current=${encodeURIComponent(current)}` : ""}`),
   createThread: (repositoryId: string, payload: { scope: ChatScope; scopeRef?: string; exerciseId?: string; title?: string }) => checked("thread", z.object({ thread: chatThreadSchema }), `/api/repositories/${repositoryId}/threads`, { method: "POST", body: JSON.stringify(payload) }),
   getThreadMessages: (threadId: string) => checked("threadMessages", z.object({ thread: chatThreadSchema, messages: z.array(chatThreadMessageSchema) }), `/api/threads/${encodeURIComponent(threadId)}/messages`),
-  /** 换文件/目录时把当前会话改绑过去，历史保留。 */
+  /** 切换文件或目录时改变当前会话绑定的 scopeRef，历史消息保留。 */
   rebindThread: (threadId: string, scopeRef: string) => checked("thread", z.object({ thread: chatThreadSchema }), `/api/threads/${encodeURIComponent(threadId)}`, { method: "PATCH", body: JSON.stringify({ scopeRef }) }),
   renameThread: (threadId: string, title: string) => checked("thread", z.object({ thread: chatThreadSchema }), `/api/threads/${encodeURIComponent(threadId)}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   deleteThread: (threadId: string) => checked("threadDelete", z.object({ deleted: z.boolean(), threadId: z.string() }), `/api/threads/${encodeURIComponent(threadId)}`, { method: "DELETE" }),
@@ -385,16 +385,16 @@ export const api = {
       onEvent,
       turn.signal
     ),
-  /** diagramId = 画布当前打开的图。 */
+  /** diagramId 为画布当前打开的图 id。 */
   mapChatStream: (repositoryId: string, payload: { content: string; scopePaths?: string[]; path?: string; threadId?: string; diagramId?: string; resumeAsk?: string }, onEvent: (event: ScopedStreamProgress) => void, turn: StreamTurn = {}) =>
     sseStream<MapDoneFrame>(`/api/repositories/${repositoryId}/map-chat/stream`, { ...payload, ...(turn.turnId ? { turnId: turn.turnId } : {}) }, onEvent, turn.signal),
   practiceChat: (repositoryId: string, payload: { content: string; exerciseId: string; threadId?: string; explainMode?: boolean }, onEvent: (event: ScopedStreamProgress) => void, turn: StreamTurn = {}) =>
     sseStream<{ reply: string; provider: string; diagram?: undefined; asked?: undefined; interrupted?: undefined }>(`/api/repositories/${repositoryId}/practice-chat`, { ...payload, ...(turn.turnId ? { turnId: turn.turnId } : {}) }, onEvent, turn.signal),
-  /** 停止生成的带外通知；404 = 该轮已结束，调用方丢弃错误即可。 */
+  /** 请求停止生成；返回 404 表示该轮已结束，调用方可以忽略该错误。 */
   stopTurn: (turnId: string) => request<{ stopped: boolean }>("/api/turns/stop", { method: "POST", body: JSON.stringify({ turnId }) })
 };
 
-// 空闲看门狗阈值：引擎每 25s 发一帧心跳，75s = 容忍连丢三帧。
+// 空闲超时阈值：引擎每 25s 发送一次心跳，75s 相当于连续丢失三帧。
 const STREAM_IDLE_MS = 75_000;
 
 export function subscribeServerEvents(onEvent: (event: ServerEvent) => void, signal?: AbortSignal): () => void {
@@ -411,7 +411,7 @@ export function subscribeServerEvents(onEvent: (event: ServerEvent) => void, sig
   void (async () => {
     let failures = 0;
     while (!stopped && !controller.signal.aborted) {
-      // 每次尝试独立 controller：空闲超时只掐这一条连接
+      // 每次重连使用独立 controller，空闲超时只中止当前连接。
       const attempt = new AbortController();
       const relayAbort = (): void => attempt.abort();
       controller.signal.addEventListener("abort", relayAbort);
@@ -443,7 +443,7 @@ export function subscribeServerEvents(onEvent: (event: ServerEvent) => void, sig
             const line = frame.split("\n").find((entry) => entry.startsWith("data: "));
             if (line) {
               try {
-                // 坏帧只跳过，不断流
+                // 解析或校验失败的帧直接跳过，不中断事件流。
                 onEvent(checkContract(serverEventSchema, JSON.parse(line.slice(6)), "events"));
               } catch (error) {
                 console.error("[gui] 事件流有一帧不符契约，已跳过：", error instanceof Error ? error.message : error);
@@ -453,14 +453,14 @@ export function subscribeServerEvents(onEvent: (event: ServerEvent) => void, sig
           }
         }
       } catch {
-        // 空闲超时走这一支，随后按退避重连
+        // 空闲超时进入这里，随后按退避策略重连。
         attempt.abort();
         if (stopped || controller.signal.aborted) break;
       } finally {
         controller.signal.removeEventListener("abort", relayAbort);
       }
       if (stopped || controller.signal.aborted) break;
-      // 服务端正常收尾也到这里：按退避重连
+      // 服务端正常结束连接后也进入重连流程。
       await delay(Math.min(1_000 * 2 ** failures++, 20_000));
     }
   })();

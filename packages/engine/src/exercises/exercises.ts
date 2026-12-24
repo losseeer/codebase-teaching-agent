@@ -44,23 +44,23 @@ import { selectZpdTarget, type ZpdTarget } from "./zpd.js";
 import { qualityForScore, scheduleSm2 } from "./sm2.js";
 
 const isCodeKind = (kind: ExerciseKind): boolean => exerciseTypeOf(kind) === "design";
-/** 族别沿用 journal 与旧缓存的 comprehension/code/llm 词表。 */
+/** 题型族别沿用 journal 与旧缓存的词表：comprehension / code / llm。 */
 const familyOf = (kind: ExerciseKind): ExerciseFamily => isCodeKind(kind) ? "code" : exerciseTypeOf(kind) === "analysis" ? "llm" : "comprehension";
-/** 主题筛目标的命中文件上限；比发给模型的 3 个宽。 */
+/** 按主题筛选目标时命中的文件数上限；比发给模型的 3 个候选更宽。 */
 const THEME_FILES = 12;
 
 type ExpectedAnswer =
   | { type: "set"; expectedIds: string[] }
   | { type: "rubric"; answerKey: string; criteria: RubricCriterion[] }
-  /** 出题时冻结的判分文件；`hidden` 与 `solution` 都不下发。 */
+  /** 出题时固定的判分文件；`hidden` 与 `solution` 都不会下发给学习者。 */
   | { type: "harness"; language: ExerciseLanguage; entry: string; hidden: CodeFile[]; solution: CodeFile[]; defect: string };
 
 interface StoredExercise {
   exercise: Exercise;
   expected: ExpectedAnswer;
-  /** 题面来源：`llm` 改写成功 / `failed` 回落启发式 / `not_configured` 没配模型；缺省读作 unknown。 */
+  /** 题面来源：`llm` 表示改写成功，`failed` 表示回落到启发式，`not_configured` 表示未配置模型；缺省按 unknown 读取。 */
   polish?: "llm" | "failed" | "not_configured";
-  /** 失败形状（`no_excerpt` / `unparsable` / `provider_error`），跟着缓存行存。 */
+  /** 失败类型（`no_excerpt` / `unparsable` / `provider_error`），随缓存行一起保存。 */
   polishFailure?: string | null;
 }
 
@@ -73,7 +73,7 @@ export interface PracticeRepository {
   ports: ExercisePorts;
 }
 
-/** 不点题型时的轮换范围；分析题必须带主题，不进回退。 */
+/** 未指定题型时轮换的出题范围；分析题必须指定主题，不参与轮换。 */
 const kinds: ExerciseKind[] = [...EXERCISE_TYPE_KINDS.comprehension, ...EXERCISE_TYPE_KINDS.design];
 
 /** 出题缓存的作用域（填进 `exercise_cache.content_version`）。 */
@@ -82,7 +82,7 @@ function exerciseScope(versionStamp: string, modelVersion: string, graphStamp: s
   return `${versionStamp}#${graphStamp}#${EXERCISE_STEP.contractVersion}#${modelVersion}`;
 }
 
-/** 图指纹：import 边 + 调用边 + 派发边排序后哈希；不含行号与符号。 */
+/** 仓库图指纹：对 import、调用、派发三类边排序后计算哈希，不含行号与符号信息。 */
 const graphStamps = new WeakMap<RepositoryAnalysis, string>();
 function graphStampOf(analysis: RepositoryAnalysis): string {
   const memo = graphStamps.get(analysis);
@@ -96,18 +96,18 @@ function graphStampOf(analysis: RepositoryAnalysis): string {
   return stamp;
 }
 
-/** path@hash 逗号串；id 与缓存作用域共用它。 */
+/** 以逗号分隔的 path@hash 列表；题目 id 与缓存作用域共用这份结果。 */
 function depsFingerprint(deps: { path: string; hash: string }[]): string {
   return deps.map((dep) => `${dep.path}@${dep.hash}`).join(",");
 }
 
-/** 文件粒度作用域：依赖文件指纹 + 题面口径版本 + 模型档；三条出题路径共用。 */
+/** 文件级作用域：由依赖文件指纹、题面版本和模型版本组成，三条出题路径共用。 */
 function fileScope(deps: { path: string; hash: string }[], modelVersion: string, runner?: string): string {
-  // runner 指纹只对代码族加。
+  // 仅代码题会在作用域中加入 runner 指纹。
   return `${depsFingerprint(deps)}#${EXERCISE_STEP.contractVersion}#${modelVersion}${runner ? `#runner=${runner}` : ""}`;
 }
 
-/** 一道题依赖的文件清单及其哈希；缺 `contentHash` 时以全仓 `versionStamp` 充当。 */
+/** 一道题依赖的文件清单及哈希；缺少 `contentHash` 时使用全仓 `versionStamp`。 */
 function exerciseDeps(repository: PracticeRepository, kind: ExerciseKind, value: unknown): { path: string; hash: string }[] {
   const hashOf = (path: string): string => repository.index.files.find((file) => file.path === path)?.contentHash ?? `repo:${repository.analysis.versionStamp}`;
   if (kind === "impact_analysis") return [];
@@ -119,7 +119,7 @@ function targetPath(kind: ExerciseKind, value: unknown): string {
   return kind === "impact_analysis" ? String(value) : (value as ImplementationUnit).symbol.path;
 }
 
-/** 返回已过期的依赖清单，空 = 仍可用。 */
+/** 返回已经过期的依赖文件清单；返回空表示依赖仍然可用。 */
 function staleDependencies(repository: PracticeRepository, exercise: Exercise): string[] {
   if (exercise.contentHashes?.length) {
     const wholeRepo = `repo:${repository.analysis.versionStamp}`;
@@ -158,14 +158,14 @@ export class ExerciseService {
     });
   }
 
-  /** 题与复习排期一起删；journal 历史行不动，掌握度仍按历史算。 */
+  /** 删除题目和复习排期；journal 历史记录保留，掌握度仍根据历史计算。 */
   remove(repository: PracticeRepository, exerciseId: string): { deleted: number } {
     const deleted = repository.ports.store.remove(exerciseId);
     repository.ports.progress.remove(exerciseId);
     return { deleted };
   }
 
-  /** 题型决定链路：理解题吃静态分析、分析题走 rubric、设计题进沙箱；主题只筛目标单元。 */
+  /** 题型决定生成链路：理解题使用静态分析，分析题使用评分细则，设计题进入沙箱；主题只用于筛选目标单元。 */
   async next(repository: PracticeRepository, requested: { kind?: ExerciseKind; type?: ExerciseType; targetUnitId?: string; tag?: string; tagId?: string; variantNonce?: number; themeFallback?: boolean } = {}, provider?: LlmProvider, faces?: ExerciseFaces, progress?: ExerciseProgressSink): Promise<Exercise> {
     const tag = (requested.tag ?? "").trim();
     const kind = requested.kind ?? (requested.type === "analysis" || (!requested.type && tag) ? "llm_rubric" : undefined);
@@ -194,7 +194,7 @@ export class ExerciseService {
       }
     }
     if (kind === "llm_rubric") return await this.nextLlm(repository, { tag, tagId: requested.tagId, variantNonce: requested.variantNonce }, provider, faces, progress);
-    // `type=design` 也要解析成代码题型，否则只传 type 的客户端进不了 reference 分支。
+    // `type=design` 也必须解析为代码题型，否则仅传入 type 的客户端无法进入 reference 分支。
     const strategyKind = kind ?? (requested.type === "design" ? "patch_edit" : undefined);
     let strategy = DEFAULT_EXERCISE_STRATEGY;
     if (faces?.skills) {
@@ -265,7 +265,7 @@ export class ExerciseService {
     return stored.exercise;
   }
 
-  /** 界面只看 `shown` 那一句，详细成因只写进 journal 的 exercise_declined。 */
+  /** 界面只显示 `shown` 字段；详细原因只写入 journal 的 exercise_declined 事件。 */
   private decline(repository: PracticeRepository, stage: string, family: ExerciseFamily, tag: string, reason: string, shown: string, extra?: Record<string, string>): never {
     repository.ports.audit.append("exercise_declined", { family, tag, reason, stage, ...(extra ?? {}) });
     const suggestions = extra?.suggestions ? extra.suggestions.split("、").filter(Boolean) : [];
@@ -273,8 +273,8 @@ export class ExerciseService {
   }
 
   /**
-    主题落点判定（v8）：在付费模型调用之前，覆盖所有题型。
-    出厂技能缺失或考点表不可解析时返回拒绝，不静默跳过判定。
+    主题落点判定：在调用付费模型之前执行，覆盖所有题型。
+    出厂技能缺失或考点表无法解析时返回拒绝，不会静默跳过判定。
   */
   private judgeTheme(repository: PracticeRepository, theme: string, faces: ExerciseFaces): JudgeResult | undefined {
     if (!faces.skills) return undefined;
@@ -291,7 +291,7 @@ export class ExerciseService {
       };
     }
     if (!index.points.length || !Object.keys(index.concepts).length) {
-      // 技能存在但内容不完整：留痕后跳过判定，不阻断出题（写入侧由 skill-check 拦截）。
+      // 技能存在但内容不完整时记录日志并跳过该判定，不阻断出题；写入时已由 skill-check 拦截。
       console.warn("[exam-plan] 考点表或 concepts.json 未解析出内容，本趟跳过主题落点判定。");
       traceEngine("exam_plan", { theme, skipped: true, reason: "content-incomplete" }, { traceId: null });
       return undefined;
@@ -307,7 +307,7 @@ export class ExerciseService {
     return judgeThemeLandings({ theme, index, ctx, tiers: loadPointTiers(faces.skills.bodyOf) });
   }
 
-  /** 沙箱自证两跑（参考解必过、下发件必挂）后才落库。 */
+  /** 参考解必须通过、下发给学习者的代码必须失败；两次沙箱自证都通过后才保存题目。 */
   private async nextCode(repository: PracticeRepository, target: PracticeTarget<unknown>, provider: LlmProvider | undefined, scope: string, deps: { path: string; hash: string }[], faces?: ExerciseFaces, progress?: ExerciseProgressSink): Promise<Exercise> {
     const targetUnitId = target.id;
     if (!provider) {
@@ -317,7 +317,7 @@ export class ExerciseService {
     if (unit.symbol.language === "go" && !resolveToolchain().go) {
       this.decline(repository, "toolchain_unavailable", "code", "", "本机 PATH 里找不到 go，Go 代码题无法在沙箱里自证；这一趟没有调用模型。", "Go 代码题需要 Go 工具链，当前不可用。");
     }
-    // 沙箱探测在付费之前：非 `enforced` 直接拒，不发模型调用。
+    // 调用模型前先检查沙箱状态：不是 `enforced` 时直接拒绝，不调用模型。
     const isolation = await ensureIsolation();
     if (isolation.level !== "enforced") {
       this.decline(repository, "sandbox_unavailable", "code", "", `沙箱当前不可用（${isolation.reason}），代码题整域禁用；这一趟没有调用模型，因此没有花费。`, "代码题当前不可用。");
@@ -388,7 +388,7 @@ export class ExerciseService {
     });
   }
 
-  /** 先走分段产出，形状不合或自证不过就退回整份产出。 */
+  /** 先生成分段产物；如果形状校验或自证不通过，则回退到整份生成。 */
   private async generateSegmentedOrWhole(input: {
     repositoryPath: string;
     tag: string;
@@ -408,7 +408,7 @@ export class ExerciseService {
       ...(input.progress ? { onProgress: input.progress } : {})
     });
     if (segmented.ok) return segmented;
-    // provider_error 不回退。
+    // provider_error 时不再回退。
     if (segmented.stage === "provider_error") return segmented;
     // 回退沿用分段已定稿的题面，只运行一次，不再修复重试。
     const whole = await generateCodeExerciseFromReference({
@@ -425,14 +425,14 @@ export class ExerciseService {
     return whole.ok ? whole : { ...whole, reason: `${whole.reason}（分段那次：${segmented.reason.slice(0, 160)}）` };
   }
 
-  /** 参考模式：源码只作参考，题目由模型自定。 */
+  /** 参考模式：仓库源码只作参考，题目与语言由模型自行确定。 */
   private async nextReferenceCode(repository: PracticeRepository, requested: { tag: string; tagId?: string; kind: ExerciseKind; variantNonce?: number }, provider: LlmProvider | undefined, faces?: ExerciseFaces, progress?: ExerciseProgressSink): Promise<Exercise> {
     const tag = requested.tag.trim();
     if (!tag) throw new Error("出题需要先填主题名称；请在「＋ 配置」里填写。");
     if (!provider) {
       this.decline(repository, "no_provider", "code", tag, "代码题的题面、缺陷与测试都由模型设计；当前没配模型，或本月预算已用完。", "代码题需要模型，当前不可用。");
     }
-    // 沙箱探测在付费之前：非 `enforced` 直接拒，不发模型调用。
+    // 调用模型前先检查沙箱状态：不是 `enforced` 时直接拒绝，不调用模型。
     const isolation = await ensureIsolation();
     if (isolation.level !== "enforced") {
       this.decline(repository, "sandbox_unavailable", "code", tag, `沙箱当前不可用（${isolation.reason}），代码题整域禁用；这一趟没有调用模型，因此没有花费。`, "代码题当前不可用。");
@@ -446,7 +446,7 @@ export class ExerciseService {
     const selection = candidates.length ? "tag" : "none";
     const hashOf = (path: string): string => repository.index.files.find((file) => file.path === path)?.contentHash ?? `repo:${repository.analysis.versionStamp}`;
     const deps = candidates.map((candidate) => ({ path: candidate.path, hash: hashOf(candidate.path) }));
-    // 键不带单元，只认被当成参考的这批文件。
+    // 作用域键不包含单元，只使用被选作参考的这批文件。
     const scope = (deps.length ? `${fileScope(deps, provider.modelVersion, runnerFingerprint())}#reference` : `reference#${repository.analysis.versionStamp}#${provider.modelVersion}`) + (faces?.themeFallback ? "#fallback" : "");
     const cached = repository.ports.store.get<StoredExercise>(scope, kind, targetUnitId);
     if (cached) {
@@ -477,7 +477,7 @@ export class ExerciseService {
       kind: proposal.kind,
       targetUnitId,
       targetTitle: proposal.defect || tag,
-      // 题目不在真实代码上，难度按中档记。
+      // 题目不基于真实代码时，难度按中档记录。
       difficulty: 3,
       title: proposal.title,
       prompt: proposal.prompt,
@@ -510,7 +510,7 @@ export class ExerciseService {
     return exercise;
   }
 
-  /** LLM 出题族：一轮调用内由模型判定能否出题，拒绝与守门否决都记 `exercise_declined`。 */
+  /** LLM 出题路径：由模型在单轮调用内判断能否出题；模型拒绝或前置条件不满足都记录 `exercise_declined`。 */
   private async nextLlm(repository: PracticeRepository, requested: { tag?: string; tagId?: string; variantNonce?: number }, provider: LlmProvider | undefined, faces?: ExerciseFaces, progress?: ExerciseProgressSink): Promise<Exercise> {
     const tag = (requested.tag ?? "").trim();
     if (!tag) throw new Error("出题需要先填主题名称；请在「＋ 配置」里填写。");
@@ -518,7 +518,7 @@ export class ExerciseService {
     const nonce = Math.max(0, Math.floor(requested.variantNonce ?? 0));
     const tagKey = (requested.tagId ?? "").trim() || tag;
     const targetUnitId = `llm:${tagKey}:${nonce}`;
-    // 候选选择先于缓存查找：作用域按候选文件自己的哈希算。
+    // 先选择候选文件再查找缓存：作用域使用候选文件自身的哈希计算。
     const summaries = new Map(repository.ports.summaries.latest().map((row) => [row.path, row.summary]));
     const matched = selectTagCandidates(repository, tag, 3, summaries);
     const candidates = matched.length ? matched : panoramaCandidates(repository, summaries);
@@ -532,7 +532,7 @@ export class ExerciseService {
     }
     const hashOf = (path: string): string => repository.index.files.find((file) => file.path === path)?.contentHash ?? `repo:${repository.analysis.versionStamp}`;
     const deps = pool.map((candidate) => ({ path: candidate.path, hash: mechanism && candidate.path === mechanism.candidate.path ? mechanism.digest : hashOf(candidate.path) }));
-    // 档位与可考点不进缓存键。
+    // 教学档位与可考点不纳入缓存键。
     const scope = fileScope(deps, provider.modelVersion);
     const topics = faces?.skills ? topicIndex(faces.skills.bodyOf) : NO_TOPICS;
     const extra: Record<string, string> = {
@@ -547,7 +547,7 @@ export class ExerciseService {
     const generation = await generateExerciseWithLlm({ repositoryPath: repository.path, tag, candidates: pool, provider, topics, faces, onProgress: progress });
     for (const read of generation.skillReads) repository.ports.audit.append("skill_read", skillReadAuditPayload(read));
     for (const read of generation.fileReads) repository.ports.audit.append("file_read", fileReadAuditPayload(read));
-    // 用量账先落，再看拒绝。
+    // 先记录用量，再判断是否拒绝。
     if (generation.usage) repository.ports.audit.append("token_usage", {
       input_tokens: generation.usage.inputTokens,
       output_tokens: generation.usage.outputTokens,
@@ -564,7 +564,7 @@ export class ExerciseService {
     }
     const proposal = generation.proposal;
     const exercise: Exercise = {
-      // id 含 scope：换模型就是另一道题。
+      // 题目 id 包含 scope：更换模型会得到另一道题。
       id: `exercise:${hash(`${repository.index.repositoryId}:${scope}:llm_rubric:${targetUnitId}`).slice(0, 20)}`,
       repositoryId: repository.index.repositoryId,
       contentVersion: repository.analysis.versionStamp,
@@ -596,7 +596,7 @@ export class ExerciseService {
 
   /** 只对代码题开放，只回一段话，不改 `passed` / `score`。 */
   async explain(repository: PracticeRepository, exerciseId: string, answer: ExerciseAnswer, provider: LlmProvider | undefined, faces?: ExerciseFaces): Promise<{ explanation: string }> {
-    // 讲评不做时效校验：吃的是缓存行里冻结的测试。
+    // 讲评不做时效校验，直接使用缓存行中已固定的测试。
     if (!provider) throw new Error("讲解需要模型，当前不可用。");
     const stored = repository.ports.store.byId<StoredExercise>(exerciseId);
     if (!stored) throw new Error("该练习不存在，请重新生成。");
@@ -676,13 +676,13 @@ export class ExerciseService {
       gradingMode: stored.exercise.gradingMode,
       attemptKind,
       ...(stored.exercise.topicId ? { topicId: stored.exercise.topicId } : {}),
-      // 与 journal 行共用同一时间戳：跨仓 contribution 按它做幂等去重。
+      // 与 journal 记录共用同一时间戳，跨仓 contribution 通过它做幂等去重。
       reviewedAt: appended.at,
       review
     };
   }
 
-  /** 空集也是答案，不退化成全仓出题。 */
+  /** 空集也是有效结果，不回退为全仓出题。 */
   private themeFiles(repository: PracticeRepository, tag: string): Set<string> {
     const summaries = new Map(repository.ports.summaries.latest().map((row) => [row.path, row.summary]));
     return new Set(selectTagCandidates(repository, tag, THEME_FILES, summaries).map((candidate) => candidate.path));
@@ -707,8 +707,8 @@ export class ExerciseService {
     if (isCodeKind(kind)) {
       // 沙箱不支持的语言不进候选。
       const supported = new Set(["typescript", "python", "java", "go"]);
-      // 外部依赖：同文件里有几处跨文件调用。这是文件级属性，同一文件的 unit 共享——
-      // 只做同难度 tie-break，不进 unitDifficulty（那里已经把 traps 与 referenceCount 计进复杂度）。
+      // 外部依赖数：同一文件中跨文件调用出现的次数。该值是文件级属性，同文件的 unit 共用，
+      // 只用于同难度下的排序（tie-break），不参与 unitDifficulty 计算（那里已计入 traps 与 referenceCount）。
       const crossFileCalls = new Map<string, number>();
       for (const call of repository.analysis.graph.calls ?? []) {
         if (call.callerPath === call.calleePath) continue;
@@ -774,7 +774,7 @@ function impactExercise(repository: PracticeRepository, changedPath: string, dif
 }
 
 function baseExercise(repository: PracticeRepository, kind: ExerciseKind, targetUnitId: string, targetTitle: string, difficulty: MasteryLevel, deps: { path: string; hash: string }[], input: Pick<Exercise, "title" | "prompt" | "anchors" | "inputMode" | "gradingMode" | "options">): Exercise {
-  // id 只含文件哈希部分，换模型不串答案；deps 为空时沿用全仓 `versionStamp`。
+  // id 只包含文件哈希部分，更换模型不会串用答案；deps 为空时沿用全仓 `versionStamp`。
   const idBase = deps.length ? depsFingerprint(deps) : repository.analysis.versionStamp;
   const id = `exercise:${hash(`${repository.index.repositoryId}:${idBase}:${kind}:${targetUnitId}`).slice(0, 20)}`;
   return {
@@ -803,7 +803,7 @@ async function gradeHarness(stored: StoredExercise, answer: ExerciseAnswer, audi
   const files = [...expected.hidden.map((file) => ({ ...file })), ...submitted.map((file) => ({ path: file.path, contents: file.contents }))];
   const run = await runSandbox({ language: expected.language, entry: expected.entry, files, repositoryPath });
   const verdict = verdictOf(run);
-  // journal 的 outcome 与返回的 passed 取同一个布尔值。
+  // journal 中的 outcome 与返回的 passed 使用同一个布尔值。
   const passed = verdict ? verdict.failed === 0 && verdict.passed >= 1 && run.ok : false;
   audit.append("exercise_run", {
     stage: "grade", label: "learner", language: expected.language, exercise_id: stored.exercise.id,
@@ -817,7 +817,7 @@ async function gradeHarness(stored: StoredExercise, answer: ExerciseAnswer, audi
   }
   const total = verdict.passed + verdict.failed;
   return {
-    // exitCode 非 0 时即使断言全过也不计分：否则会出现「未通过 · 100 分」
+    // exitCode 非 0 时即使断言全部通过也不计分，否则会出现「未通过 · 100 分」。
     score: run.ok ? (total ? verdict.passed / total : 0) : 0,
     passed,
     automatic: true,
@@ -950,7 +950,7 @@ function prioritizedImpactPaths(result: ReturnType<typeof impactRadius>, changed
 }
 
 function sourceOptions(repository: PracticeRepository, preferredPaths: string[], limit = 8) {
-  // 正解只按「在不在索引里」认；扩展名闸门只管干扰项从何处选取。
+  // 正解只按文件是否在索引中认定；扩展名限制只影响干扰项的选取范围。
   const indexed = new Set(repository.index.files.map((file) => file.path));
   const preferred = [...new Set(preferredPaths)].filter((path) => indexed.has(path)).slice(0, limit);
   const sourcePaths = repository.index.files.filter((file) => handledExtensions.has(file.extension)).map((file) => file.path);
