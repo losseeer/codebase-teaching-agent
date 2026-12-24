@@ -168,7 +168,7 @@ export interface TurnCheckpointChannel {
   clear: () => void;
 }
 
-/** 兜底上限：真闸是每轮预算检查；读文件不设次数上限，只限单次窗口。 */
+/** 工具轮数兜底上限；实际预算限制由每轮预算检查负责，读文件不限总次数，只限制单次窗口大小。 */
 export const DEFAULT_TOOL_ROUNDS = 100;
 const DEFAULT_EXTERNAL_CALLS = 100;
 /** 估算占用到窗口的这个比例才折叠工具结果。 */
@@ -206,7 +206,7 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
   let attemptRounds = 0;
   let succeededReads = 0;
   let externalCalls = 0;
-  /** 同参数调用记到第几轮；再次出现就不再执行，只回一句「已查过」。 */
+  /** 记录同参数调用出现的轮次；再次出现时不再执行，直接返回「已查」。 */
   const seenCalls = new Map<string, number>();
   let asked: AskUserAudit | undefined;
   let askRefused: string | undefined;
@@ -249,7 +249,7 @@ export async function completeWithReadTool(input: ReadToolLoopInput): Promise<Re
     return undefined;
   };
   const collect = (outcome: ToolOutcome, ms?: number): void => {
-    // 带真实发生时刻，审计行可能整个流程结束才落盘
+    // 带有真实发生时刻；审计记录可能在整个流程结束后才写入。
     const occurredAt = new Date().toISOString();
     const spend = ms === undefined ? {} : { ms };
     for (const read of outcome.audits?.fileReads ?? []) {
@@ -444,7 +444,7 @@ export function withSkillsBrief(system: string, skills?: SkillsToolContext): str
   return skills ? `${system}\n\n${skills.brief}` : system;
 }
 
-/** 工具结果完整保留的最近轮数；窗口再紧也留最近的轮，避免模型刚看的就没了。 */
+/** 始终完整保留工具结果的最近轮数。 */
 export const TOOL_CONTEXT_KEEP_ROUNDS = 2;
 /** 短于这个字符数的结果不值得折叠。 */
 const FOLD_MIN_CHARS = 200;

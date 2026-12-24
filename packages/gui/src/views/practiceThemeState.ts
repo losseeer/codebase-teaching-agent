@@ -42,7 +42,7 @@ export function topicToTheme(topic: Topic): PracticeTheme {
   return { id: topic.id, label: topic.label, hint: topic.hint, custom: true };
 }
 
-/** 上次停在哪个主题；主题已删（或停在旧默认卡上）就是不选主题。 */
+/** 上次停留的主题；主题已被删除或指向旧的默认主题卡时，视为未选择主题。 */
 export function loadActiveTheme(repositoryId: string, modules: PracticeTheme[]): string {
   const saved = readJson<string | null>(ACTIVE_KEY_PREFIX + "practice." + repositoryId, null);
   if (saved && !LEGACY_THEME_IDS.includes(saved) && modules.some((item) => item.id === saved)) return saved;

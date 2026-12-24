@@ -30,7 +30,7 @@ function rangeClamp(field: WidthField, value: number): number {
   return Math.min(Math.max(numeric, range.min), range.max);
 }
 
-/** 侧栏此刻占多宽：媒体查询会改这个变量，折叠态按展开算（判窄不判宽，宁可少给对话栏）。 */
+/** 侧栏当前宽度：媒体查询会更新这个值；折叠时仍按展开宽度计算，优先保证正文栏宽度。 */
 function sidebarWidth(): number {
   const value = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sidebar-w"), 10);
   return Number.isFinite(value) ? value : SIDEBAR_FALLBACK_PX;
@@ -54,7 +54,7 @@ function readLayout(): LayoutPrefs {
   return {
     railWidth: typeof value.railWidth === "number" ? rangeClamp("railWidth", value.railWidth) : LAYOUT_DEFAULTS.railWidth,
     filePaneWidth: typeof value.filePaneWidth === "number" ? rangeClamp("filePaneWidth", value.filePaneWidth) : LAYOUT_DEFAULTS.filePaneWidth,
-    // 旧字段只有一个布尔「收起」，等价于点名关闭，不含「跟随视口」这一档
+    // 旧版字段只有布尔值 railCollapsed，等价于显式关闭。
     railOpen: typeof value.railOpen === "boolean" ? value.railOpen : value.railCollapsed === true ? false : undefined
   };
 }
@@ -77,7 +77,7 @@ function render(prefs: LayoutPrefs): LayoutRender {
   return { railWidth: rail, filePaneWidth: pane, railOpen: prefs.railOpen, railCollapsed: !railOpen };
 }
 
-/** 用户存的偏好 与 当前视口下该渲染的宽度。 */
+/** 用户保存的布局偏好；current 是在当前视口下计算出的渲染宽度。 */
 let preference: LayoutPrefs = readLayout();
 let current: LayoutRender = render(preference);
 

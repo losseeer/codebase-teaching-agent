@@ -74,7 +74,6 @@ export function teachingSystemPrompt(input: TeachingPromptInput): string {
 export interface OverviewPromptInput {
   /** 有检索能力时声明先定位后读。 */
   searchAvailable?: boolean;
-  /** 跨仓库的用户画像（用户手写的 markdown）。 */
   profile?: string;
 }
 

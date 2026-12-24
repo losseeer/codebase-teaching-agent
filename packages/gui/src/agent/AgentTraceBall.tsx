@@ -62,8 +62,8 @@ function mergeRuns(live: TraceRun[], history: TraceRun[]): TraceRun[] {
 function inSession(run: TraceRun, scope: AgentScope, threadId?: string | null): boolean {
   if (scope === "practice" && run.scene === "practice.generate") return true;
   if (!threadId) return false;
-  // 缺 threadId 的运行来自没写 sessionId 的历史行：它没有归属，不等于属于别的会话。
-  // 直接丢掉会让「前 N 轮轨迹看不见」，所以放行；同一 runId 在 mergeRuns 里仍会去重。
+  // 缺少 threadId 的运行来自未写 sessionId 的历史记录，它没有归属也不属于其他会话。
+  // 直接丢弃会让前 N 轮轨迹不可见，因此保留；同一 runId 在 mergeRuns 中仍会去重。
   return !run.threadId || run.threadId === threadId;
 }
 
@@ -326,7 +326,7 @@ function kindLabel(step: TraceStep): string {
   return step.source === "system" ? "系统" : "上下文";
 }
 
-/** 步级时间轴（对齐 DSH）：三轨按事件顺序排成槽位流，点块跳到该步。 */
+/** 步级时间轴：三轨按事件顺序排成等宽块序列，点击块跳到对应步骤。 */
 function Timeline({ steps, onBlock }: { steps: TraceStep[]; onBlock: (step: TraceStep) => void }): ReactElement | null {
   const layout = useMemo(() => layoutTraceTimeline(steps), [steps]);
   const contentPx = layout ? layout.contentPx : 0;
@@ -427,8 +427,8 @@ function replyPreview(reply: string): string {
     const parsed = JSON.parse(unfenced) as { title?: unknown } | null;
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       const title = typeof parsed.title === "string" ? parsed.title.trim() : "";
-      // 没有 title 就是分段里的产物段（given/solution、hidden）：摘要空着，只留段名，
-      // 不要用「（JSON 输出）」这种没有信息的字占位。
+      // 没有 title 时是分段产物（given/solution、hidden）：摘要留空，只显示段名，
+      // 不使用「（JSON 输出）」这类无信息量的占位文案。
       return title ? `出题：${title.slice(0, 40)}` : "";
     }
   } catch {
@@ -441,7 +441,7 @@ function replyPreview(reply: string): string {
         return `出题：${title.slice(0, 40)}`;
       }
     }
-    // 截断的 JSON 同样不占位：再往下走会把 `{"given":[{"path":"…` 原样糊到轨迹上，更难看。
+    // 截断的 JSON 无法解析，也不能当作标题占位。
     if (/^[{[]/.test(unfenced)) return "";
   }
   const line = text.split("\n").map((item) => item.trim()).find(Boolean) ?? "";
@@ -451,8 +451,8 @@ function replyPreview(reply: string): string {
 function TraceRow({ step, runId, selected, onSelect }: { step: TraceStep; runId: string; selected?: boolean; onSelect: () => void }): ReactElement {
   const reply = step.reply?.trim() ? step.reply : undefined;
   const attempt = step.kind === "model" && step.status === "ok" && reply && (step.detail === "首轮出题" || step.detail === "修复重出") ? step.detail : "";
-  // 分段产出的帧带段名前缀（prompt-m1 / code-1 / tests-1）：标出「正在拟题面 / 正在写实现 / 正在写测试」，
-  // 出题过程不再是一段黑箱，失败时也看得出卡在哪一段。
+  // 分段产出的帧带段名前缀（prompt-m1 / code-1 / tests-1），用于显示「正在拟题面 / 正在写实现 / 正在写测试」，
+  // 失败时可以直接看出哪一段失败。
   const segment = exerciseSegmentOf(step.stepId);
   const modelLabel = [segment ? EXERCISE_SEGMENT_ACTIVE[segment] : "", attempt, reply ? replyPreview(reply) : ""].filter(Boolean).join(" · ");
   const label = step.kind === "model" && step.status === "ok" && reply && modelLabel ? modelLabel : step.label;

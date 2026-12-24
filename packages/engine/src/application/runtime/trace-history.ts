@@ -290,7 +290,7 @@ function buildRun(runId: string, events: JournalEvent[], repositoryId: string): 
     if (step) timed.push({ at: occurredAt(event), step });
   }
   timed.sort((left, right) => left.at.localeCompare(right.at));
-  // 回合跨度取事件与各步起止的并集，旧数据缺模型/工具耗时也能兜住
+  // 回合跨度取事件与各步起止的并集；旧数据缺少模型或工具耗时时也能算出跨度。
   const times = ordered.map((event) => Date.parse(event.at)).filter(Number.isFinite);
   let turnStart = times.length ? Math.min(...times) : 0;
   let turnEnd = times.length ? Math.max(...times) : 0;

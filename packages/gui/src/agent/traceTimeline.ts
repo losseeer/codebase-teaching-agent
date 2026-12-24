@@ -50,7 +50,7 @@ export function compareTraceSteps(left: Pick<TimelineStep, "kind" | "at" | "ms">
     || left.at.localeCompare(right.at);
 }
 
-/** 三轨按事件顺序排成槽位流（对齐 DSH），不按耗时拉长；总时长仍按活跃并集，耗时见 hover/详情。 */
+/** 三轨按事件顺序排成等宽块序列；总时长按活跃区间并集计算，单步耗时见悬停提示与详情。 */
 export function layoutTraceTimeline(stepsIn: readonly TimelineStep[]): TraceTimelineLayout | null {
   const steps = stepsIn.filter(
     (step): step is TimelineStep & { kind: TimelineRow["kind"] } => step.kind === "turn" || step.kind === "model" || step.kind === "tool"

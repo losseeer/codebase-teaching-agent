@@ -123,7 +123,6 @@ export interface RespondOptions {
   external?: ExternalToolContext;
   /** 运行轨迹的归属；不传则不发轨迹。 */
   trace?: TurnTraceContext;
-  /** 每次模型调用结束回调一条，供审计线记录耗时。 */
   onModelCall?: (call: ModelCallRecord) => void;
   /** 由教学层生成并注入 system prompt；不含教学档位。 */
   learnerSnapshot?: string;
@@ -143,7 +142,7 @@ export interface RunTurnInput {
   /** 工作区：过滤工具面，并决定落库与埋点的口径。 */
   scope: "teaching" | "map" | "practice";
   provider: LlmProvider;
-  /** 装配好的系统提示词与本轮用户消息，不再加工。 */
+  /** 调用方装配好的系统提示词与本轮用户消息；runTurn 直接使用，不再拼接。 */
   system: string;
   user: string;
   /** 请求的输入分段快照；给了才发 context 轨迹帧。 */
@@ -170,7 +169,6 @@ export interface RunTurnInput {
   onProgress?: (progress: ReadToolProgress) => void;
   /** 运行轨迹的归属；不传则不发轨迹。 */
   trace?: TurnTraceContext;
-  /** 每次模型调用结束回调一条，供审计线记录耗时。 */
   onModelCall?: (call: ModelCallRecord) => void;
 }
 

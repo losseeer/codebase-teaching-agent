@@ -31,14 +31,14 @@ function recentTurns(since: string): string[] {
       try {
         const event = JSON.parse(line) as { type?: string; at?: string; payload?: { question?: unknown; answer?: unknown } };
         if (event.type !== "turn_text" || !event.at || event.at < since) continue;
-        // 只喂用户自己说的话：助手的表达风格不是用户偏好
+        // 助手的回复风格不代表用户偏好。
         const question = String(event.payload?.question ?? "").slice(0, 300).trim();
         if (question) collected.push({ at: event.at, question });
       } catch {
       }
     }
   }
-  // 跨仓库合并后按时间排序；不截断——超上下文就让调用显式失败，别静默丢历史
+  // 跨仓库历史合并且按时间排序；超出上下文时让调用显式失败。
   collected.sort((left, right) => left.at.localeCompare(right.at));
   return collected.map((item) => item.question);
 }
@@ -48,7 +48,7 @@ export async function runProfileDaemon(force = false): Promise<void> {
   if (!force && now - lastRunAt() < DAY_MS) return;
   // 画像为空 = 冷启动：没有可继承的历史，从最早记录回填
   const coldStart = !profileStore.profileForPrompt();
-  // 起点取「上次整理」，不再写死 24 小时：隔了几天不跑也不会漏掉中间那段对话
+  // 整理起点取上次整理时间，而不是固定 24 小时前。
   const since = coldStart ? new Date(0).toISOString() : new Date(lastRunAt() || now - DAY_MS).toISOString();
   const turns = recentTurns(since);
   if (!turns.length) {

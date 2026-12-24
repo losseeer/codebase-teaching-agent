@@ -39,9 +39,9 @@ export interface CodeProposal {
   entry: string;
   /** 缺陷说明，不进题面。 */
   defect: string;
-  /** 参考模式：出题时参考了仓库里的哪几处代码（可空；why 只进 journal）。 */
+  /** 参考模式引用的仓库代码位置（可空），why 只记录到 journal，不展示在题面。 */
   anchors?: { path: string; line: number; endLine?: number; why?: string }[];
-  /** 阅读笔记（v8 链路二）：unit 路径与 reference 一样搭出题这一次的便车产出。 */
+  /** 阅读笔记：unit 策略与 reference 策略一样，随本次出题一起产出。 */
   examPoints?: unknown[];
 }
 
@@ -67,7 +67,7 @@ export type CodeGeneration =
   | { ok: true; proposal: CodeProposal; runs: HarnessRun[]; usage?: LlmUsage; skillReads: SkillReadRecord[]; fileReads?: FileReadRecord[] };
 
 const MAX_TITLE = 40;
-/** 题面目标长度见提示词；这里只做超长的硬截断回退。 */
+/** 题面长度上限见提示词；这里只在超出上限时做硬截断回退。 */
 const PROMPT_TARGET = 800;
 const MAX_PROMPT = 1_600;
 const MAX_FILE_BYTES = 24_000;
@@ -284,13 +284,13 @@ function overlay(hidden: CodeFile[], variant: CodeFile[]): SandboxFile[] {
 
 async function harnessRun(proposal: CodeProposal, label: "solution" | "given", repositoryPath: string): Promise<HarnessRun> {
   const variant = label === "solution" ? proposal.solution : proposal.given;
-  // 沙箱必须点名拒读仓根
+  // 沙箱必须显式拒绝读取仓库根目录
   const run = await runSandbox({ language: proposal.language, entry: proposal.entry, files: overlay(proposal.hidden, variant), repositoryPath });
   const output = [run.stderr, run.stdout].filter(Boolean).join("\n").trim().slice(-4_000);
   return { label, verdict: verdictOf(run), exitCode: run.steps.at(-1)?.exitCode ?? null, timedOut: run.timedOut, ran: run.ok, ...(output ? { output } : {}) };
 }
 
-/** 两跑自证，沙箱不可用时上抛。 */
+/** 在沙箱中分别运行参考解与给定件完成自证；沙箱不可用时直接抛出异常。 */
 export async function validateHarness(proposal: CodeProposal, repositoryPath: string): Promise<{ ok: boolean; reason?: string; runs: HarnessRun[] }> {
   const runs: HarnessRun[] = [];
   const solution = await harnessRun(proposal, "solution", repositoryPath);
@@ -319,7 +319,7 @@ const REPAIR_INSTRUCTION = [
   "参考解必须让全部测试通过，下发件必须至少有一条测试失败；不得删除、跳过或放宽断言来迁就参考解。"
 ].join("\n");
 
-/** 出题的成本闸：硬上限 25 轮、软预算 15 轮，与分段口径一致（分段单独设过，unit/reference 一直用默认 100 轮）。 */
+/** 出题工具循环上限：硬上限 25 轮、软预算 15 轮；unit/reference 策略沿用默认 100 轮。 */
 export const UNIT_HARD_ROUNDS = 25;
 export const UNIT_SOFT_ROUNDS = 15;
 
@@ -487,7 +487,7 @@ function stripComments(text: string): string {
   return out;
 }
 
-/** 去注释、去空行、trim：given 允许精简，闸只能在有效代码行上比。 */
+/** 去除注释、空行并 trim 后的代码行；比较给定件与参考解时只看有效代码行。 */
 function effectiveLines(text: string): string[] {
   return stripComments(text).split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
 }
@@ -516,8 +516,8 @@ export function tooFarFromSolution(proposal: CodeProposal): boolean {
   const given = proposal.given.map((file) => file.contents).join("\n");
   const solution = proposal.solution.map((file) => file.contents).join("\n");
   const total = effectiveLines(solution).length;
-  // 小文件至少 3 行（删注释/空行的余量），大文件按 10% 且封顶 15 行：
-  // 30% 的话 200 行的 solution 允许改 60 行，「改一笔」就没有意义了。
+  // 给定件相对参考解允许改动的有效代码行数：下限 3 行，上限 15 行，且不超过总行数的 10%。
+  // 阈值过高时，200 行的参考解可改 60 行。
   const allowed = Math.max(3, Math.min(15, Math.ceil(total * 0.1)));
   return changedLines(given, solution) > allowed;
 }
@@ -587,7 +587,7 @@ export async function generateCodeExerciseFromReference(input: {
   });
 }
 
-/** unit / reference 整份产出的阅读笔记：与分段同一套校验与落盘，不另起一套口径。 */
+/** unit/reference 整份产出的阅读笔记使用与分段路径相同的校验和写入流程。 */
 function recordUnitExamNotes(
   repositoryPath: string,
   proposal: CodeProposal,
@@ -612,7 +612,7 @@ function recordUnitExamNotes(
   }, { traceId: null });
 }
 
-/** 同一次调用之后的共同收尾：解析形状、按模式校验、沙箱两跑自证。 */
+/** 每次生成调用结束后解析提案形状、按模式校验，并在沙箱中运行两次自证。 */
 /** 回退重出时题面已经定稿（做过落点判定、三节齐全），引擎直接拼回，不给模型改写的机会。 */
 export function applyFrozenPrompt(parsed: Record<string, unknown>, frozen?: { title: string; prompt: string; defect: string }): void {
   if (!frozen) return;
@@ -654,11 +654,11 @@ export async function finishProposal(
   if (proposal.kind === "patch_edit" && context.solutionBody && !solutionMatchesSource(proposal, context.solutionBody)) {
     return { ok: false, stage: "proposal_shape", reason: "参考实现与仓库里那段代码对不上。", runs: [], ...audits };
   }
-  // 改一笔闸：给定件与参考解差太多 = 整份重写，"改一笔"名不副实。
+  // 给定件与参考解差异过大时，按形状错误拒绝；要求「改一笔」的题不采取整份重写。
   if (proposal.kind === "patch_edit" && tooFarFromSolution(proposal)) {
     return { ok: false, stage: "proposal_shape", reason: "给定件与参考解的有效代码差异过大：这道题要的是「改一笔」，不是整份重写。", runs: [], ...audits };
   }
-  // 阅读笔记：与分段同一套校验与落盘，unit 出的题也贡献笔记。
+  // 阅读笔记：与分段路径使用同一套校验和写入流程，unit 出题也会写入笔记。
   recordUnitExamNotes(context.repositoryPath, proposal, { faces: context.faces, fileReads: response.fileReads, unitPath: context.unitPath });
 
   let validation: { ok: boolean; reason?: string; runs: HarnessRun[] };

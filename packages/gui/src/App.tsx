@@ -82,7 +82,7 @@ export function App(): ReactElement {
   const [workspaceReady, setWorkspaceReady] = useState(() => workspace === null);
   /** 校验放弃（连不上/5xx 耗尽）：本地选择不删。 */
   const [engineUnreachable, setEngineUnreachable] = useState(false);
-  /** 挂载失败原因文本；workspace 保留。 */
+  /** 挂载失败的原因文本；失败时保留已保存的 workspace。 */
   const [mountBlocked, setMountBlocked] = useState<string | null>(null);
   const [freshness, setFreshness] = useState<RepositoryFreshness | null>(null);
   const [catalog, setCatalog] = useState<RepositoryCatalogEntry[]>([]);
@@ -395,7 +395,7 @@ function ageOf(iso: string): string {
 
 const short = (sha: string | undefined): string => (sha ? sha.slice(0, 7) : "未知");
 
-/** 确认状态按仓 + 判定令牌存：内容或 HEAD 再变即重新提醒。 */
+/** 确认状态按仓库与判定令牌保存；内容或 HEAD 变化后重新提示。 */
 function ackKey(repositoryId: string): string {
   return `codebase-tutor.stale-ack.${repositoryId}`;
 }

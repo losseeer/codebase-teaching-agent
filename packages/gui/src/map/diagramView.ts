@@ -64,7 +64,7 @@ export function safeFileName(name: string): string {
   return cleaned || "diagram";
 }
 
-/** 节点盒子：量到就用量到的，量不到（首帧）用定宽 + 兜底高。 */
+/** 节点盒子：已测量的用测量值；首帧尚未测量时使用固定宽度和默认高度。 */
 export function boxOf(boxes: NodeBoxes, id: string): Size {
   return boxes.get(id) ?? { w: NODE_W, h: NODE_H };
 }
@@ -316,7 +316,7 @@ export function edgeGeometry(body: DiagramBody, boxes: NodeBoxes): EdgeLayout {
     const y = Math.round(point.y);
     const key = `${x},${y}`;
     const current = marks.get(key);
-    // 汇合优先：同一个点上既交叉又汇聚时，说「多条汇入」更接近读者的判断需求。
+    // 同一位置既是交叉点又是汇合点时，优先按汇合点处理并显示「多条汇入」。
     if (current && (current.kind === "merge" || kind === "cross")) return;
     marks.set(key, { x, y, kind, count });
   };
@@ -393,7 +393,7 @@ export function boundsOf(body: DiagramBody, boxes: NodeBoxes): { minX: number; m
   return { minX, minY, maxX, maxY };
 }
 
-/** 世界层尺寸：铺满最小值，再按内容往右、往下长，网格与边坐标系才不会把远处的节点裁掉。 */
+/** 世界层尺寸：先保证最小尺寸，再随内容向右、向下扩展，避免网格与边坐标系裁剪远处节点。 */
 export function worldSizeOf(body: DiagramBody, boxes: NodeBoxes): { w: number; h: number } {
   const bounds = boundsOf(body, boxes);
   if (!bounds) return { w: WORLD_MIN_W, h: WORLD_MIN_H };

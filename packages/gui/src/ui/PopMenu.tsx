@@ -32,7 +32,7 @@ export function PopMenu({ anchor, items, onClose, ariaLabel }: {
       if (panel.current?.contains(target) || anchor?.contains(target)) return;
       onClose();
     };
-    // 菜单内部的滚动不该把菜单关了：面板自己滚一下就被关掉，滚动条等于不能用。
+    // 菜单内部的滚动不应关闭菜单，否则滚动条无法正常使用。
     const onScroll = (event: Event): void => {
       if (panel.current?.contains(event.target as Node)) return;
       onClose();

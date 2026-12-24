@@ -109,7 +109,7 @@ useEffect(() => {
   }
   setScopeRefState(null); setMapScopePaths([]); setMapFile(""); setMapBinding(null); setPracticeUnit(""); setOpenDiagram(null);
 }, [repositoryId]);
-  // 同一条代码问答会话三个名字：库里 chat_session 行 = GUI threadId = 引擎 sessionId。
+  // 代码问答会话在数据库、GUI 和引擎中使用同一个标识：chat_session 行、threadId、sessionId。
   const [session, setSession] = useState<TutorSession | null>(null);
   const [settings, setSettingsState] = useState<TutorSettings>(defaultTutorSettings);
   const [drafts, setDrafts] = useState<Record<Scope, string>>({ map: "", teaching: "", practice: "" });
@@ -417,10 +417,10 @@ useEffect(() => {
       list = fetched.threads;
       current = fetched.current;
     } catch {
-      // 清单暂时无法获取：保留上次所见，不清空选择
+      // 清单请求失败时保留上一次的列表，不清空当前选择。
       return { threads: chatThreadsRef.current[scope], current: null };
     }
-    // 服务端清单只收有正文的会话：当前这条还没落消息时，不能把它从列表与记忆里抹掉
+    // 服务端清单只包含已有消息的会话；当前会话还没写入消息时，需要保留在列表和本地记忆里。
     const existing = chatThreadsRef.current[scope].find((item) => item.id === opened);
     const merged = opened && existing && !list.some((item) => item.id === opened) ? [existing, ...list] : list;
     setChatThreads((prev) => ({ ...prev, [scope]: merged }));
@@ -500,7 +500,7 @@ useEffect(() => {
     const list = chatThreadsRef.current[scope].filter((item) => item.id !== threadId);
     setChatThreads((prev) => ({ ...prev, [scope]: list }));
     chatThreadsRef.current = { ...chatThreadsRef.current, [scope]: list };
-    // 未发言线程不在清单里，只能在此摘除
+    // 尚未发言的线程不在服务端清单中，只能在本地移除。
     setUnsentThread((prev) => (prev[scope]?.id === threadId ? { ...prev, [scope]: null } : prev));
     patchMemory(scope, { ids: list.map((item) => item.id) });
     if (currentThreadRef.current[scope] === threadId) setCurrentThread(scope, null);
@@ -547,10 +547,6 @@ useEffect(() => {
   useEffect(() => {
     if (repositoryId) void refreshThreads(scope);
   }, [repositoryId, scope]);
-
-  // 当前会话只由用户动作改变：新建（置空）、在 ThreadBar 选一条、或 boot 时恢复记忆。
-  // 这里曾有一个按 scopeRef 自动挑会话的 effect：它把「currentThreadId 置空 = 新建」误读成
-  // 「还没选会话」，于是点「+」立刻又挑回同作用域的旧会话——新建看起来失败。
 
   const send = async (): Promise<void> => {
     const message = draftOf("teaching").trim();
@@ -649,7 +645,7 @@ useEffect(() => {
         : await api.practiceChat(repositoryId, { content: message, exerciseId: practiceExercise!.id, threadId, ...(practiceExplainMode ? { explainMode: true } : {}) }, onScopedEvent, turn);
       if (repositoryIdRef.current !== turnRepository) return; // 已切仓，这一轮的回复不属于当前仓库
       if (reply.interrupted) {
-        // 中断轮未落库，补账基准不动
+        // 中断的回合不会写入消息，本地的消息数量基准保持不变。
         pushMessage(scope, "agent", interruptText(reply.interrupted.reason), "warn", { retry: message, lines: progressLines.current[scope].map((line) => line.text) });
         patchDebt(scope, null);
       } else {

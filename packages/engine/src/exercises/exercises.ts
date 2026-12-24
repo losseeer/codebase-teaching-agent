@@ -78,7 +78,7 @@ const kinds: ExerciseKind[] = [...EXERCISE_TYPE_KINDS.comprehension, ...EXERCISE
 
 /** 出题缓存的作用域（填进 `exercise_cache.content_version`）。 */
 function exerciseScope(versionStamp: string, modelVersion: string, graphStamp: string): string {
-  // 模型档与题面口径版本对两档都生效；图指纹只对全仓那一档。
+  // 模型版本与题面版本对两种缓存档位都生效，仓库图指纹只对全仓档位生效。
   return `${versionStamp}#${graphStamp}#${EXERCISE_STEP.contractVersion}#${modelVersion}`;
 }
 
@@ -140,7 +140,7 @@ export class ExerciseService {
 
   bank(repository: PracticeRepository): ExerciseBankEntry[] {
     const reviews = new Map(repository.ports.progress.list().map((schedule) => [schedule.exerciseId, schedule]));
-    // 同一单元在不同作用域键下会各存一行，题库里只留最近那份。
+    // 同一单元在不同作用域键下可能各存一行，题库只保留最近一条。
     const newest = new Map<string, StoredExercise>();
     for (const stored of repository.ports.store.list<StoredExercise>()) {
       if (!newest.has(stored.exercise.id)) newest.set(stored.exercise.id, stored);
@@ -169,7 +169,7 @@ export class ExerciseService {
   async next(repository: PracticeRepository, requested: { kind?: ExerciseKind; type?: ExerciseType; targetUnitId?: string; tag?: string; tagId?: string; variantNonce?: number; themeFallback?: boolean } = {}, provider?: LlmProvider, faces?: ExerciseFaces, progress?: ExerciseProgressSink): Promise<Exercise> {
     const tag = (requested.tag ?? "").trim();
     const kind = requested.kind ?? (requested.type === "analysis" || (!requested.type && tag) ? "llm_rubric" : undefined);
-    // v8 主题落点判定：付费前、唯一入口，覆盖 llm_rubric / reference / unit 三条路径。
+    // 主题与难度判定必须在调用模型前完成，是 llm_rubric、reference、unit 三条出题策略的共用入口。
     if (tag && faces?.skills) {
       const judged = this.judgeTheme(repository, tag, faces);
       if (judged && !judged.ok) {
@@ -331,7 +331,7 @@ export class ExerciseService {
     }
     const proposal = generation.proposal;
     const exercise: Exercise = {
-      // id 含 scope：换模型或换 runner 就是另一道题。
+      // 题目 id 包含 scope：切换模型或 runner 会生成不同的题目 id。
       id: `exercise:${hash(`${repository.index.repositoryId}:${scope}:${proposal.kind}:${targetUnitId}`).slice(0, 20)}`,
       repositoryId: repository.index.repositoryId,
       contentVersion: repository.analysis.versionStamp,
@@ -361,12 +361,12 @@ export class ExerciseService {
     return exercise;
   }
 
-  /** 证据账：技能、读过的文件、自证两跑、用量；被拒的那次也要有行。 */
+  /** 记录本次出题使用的技能、读取的文件、两次沙箱运行与用量，包括被拒绝的。 */
   private auditCodeGeneration(repository: PracticeRepository, generation: CodeGeneration, language: string, provider: LlmProvider): void {
     for (const read of generation.skillReads) repository.ports.audit.append("skill_read", skillReadAuditPayload(read));
     for (const read of generation.fileReads ?? []) repository.ports.audit.append("file_read", fileReadAuditPayload(read));
     for (const run of generation.runs) {
-      // 每跑按自己的结论记账，修复通过不能把首轮失败记成已接受。
+      // 每次沙箱运行分别记录结论；如果首轮失败，即使后续修复通过也不能直接记为已接受。
       const accepted = run.label === "solution"
         ? Boolean(run.verdict && run.verdict.passed > 0 && run.verdict.failed === 0 && run.exitCode === 0)
         : Boolean(run.verdict && run.verdict.failed > 0);
@@ -378,7 +378,7 @@ export class ExerciseService {
         ...(run.output ? { output: run.output.slice(-800) } : {})
       });
     }
-    // 用量账走在拒绝之前。
+    // 先记录用量，再判断是否拒绝。
     if (generation.usage) repository.ports.audit.append("token_usage", {
       input_tokens: generation.usage.inputTokens,
       output_tokens: generation.usage.outputTokens,
@@ -410,7 +410,7 @@ export class ExerciseService {
     if (segmented.ok) return segmented;
     // provider_error 不回退。
     if (segmented.stage === "provider_error") return segmented;
-    // 回退沿用分段已定好的题面，只跑一次、不再修复重试。
+    // 回退沿用分段已定稿的题面，只运行一次，不再修复重试。
     const whole = await generateCodeExerciseFromReference({
       repositoryPath: input.repositoryPath,
       tag: input.tag,
@@ -462,7 +462,7 @@ export class ExerciseService {
       this.decline(repository, generation.stage, "code", tag, generation.reason, "代码题生成失败，请重试。");
     }
     const proposal = generation.proposal;
-    // 锚点只认这一次真看过的代码：预注入的摘录，或模型自己 read_file 读到的。
+    // 锚点只能来自本轮实际读过的代码：预注入的摘录，或模型通过 read_file 成功读取的文件。
     const readPaths = new Set([
       ...candidates.map((candidate) => candidate.path),
       ...(generation.fileReads ?? []).filter((read) => !read.denied && !read.error).map((read) => read.path)
@@ -499,7 +499,7 @@ export class ExerciseService {
     if (faces?.signal?.aborted) throw new Error("出题已取消");
     repository.ports.store.put(scope, proposal.kind, targetUnitId, stored);
     repository.ports.audit.append("exercise_generated", { source: "code", kind: exercise.kind, target_unit: targetUnitId, title: exercise.title, tag, selection, strategy: "reference", polish: "llm", polish_failure: null, ...(faces?.themeFallback ? { degraded: true } : {}) });
-    // 锚点的 why 只进 journal，一条一个。
+    // 每轮每个锚点的 why 只写入 journal。
     for (const anchor of accepted) {
       repository.ports.audit.append("exercise_anchor", {
         target_unit: targetUnitId, tag, path: anchor.path, line: anchor.line,
@@ -523,7 +523,7 @@ export class ExerciseService {
     const matched = selectTagCandidates(repository, tag, 3, summaries);
     const candidates = matched.length ? matched : panoramaCandidates(repository, summaries);
     const selection = matched.length ? "tag" : "panorama";
-    // 配置键、建表语句、依赖清单不在收录集里，机制级考点要有它们才读得到东西。
+    // 配置键、建表语句与依赖清单不在候选文件里；机制类考点需要它们才能读到具体内容。
     const clues = [...new Set([...tagTokens(tag), ...excerptClues(candidates)])];
     const mechanism = mechanismCandidate(repository.path, clues, new Set(candidates.map((item) => item.path)));
     const pool = mechanism ? [...candidates, mechanism.candidate] : candidates;

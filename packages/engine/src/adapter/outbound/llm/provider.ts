@@ -127,7 +127,7 @@ function toOpenAiMessage(message: LlmMessage): Record<string, unknown> {
   return payload;
 }
 
-/** 思考预留（token）：从单次输出硬顶里划出，不再额外加在请求上。 */
+/** 思考预留 token：从单次输出上限中划出，不额外增加请求的 max_tokens。 */
 export function reasoningHeadroomTokens(): number {
   const raw = process.env.TUTOR_LLM_REASONING_HEADROOM?.trim();
   // 空串按默认 6000，显式填 0 才是关闭
@@ -161,7 +161,7 @@ interface OutputBudget {
   explicitCap: boolean;
 }
 
-/** 正文预算 + 思考预留，整体不超过单次输出硬顶：上限永远包含思考。 */
+/** 实际输出上限为正文预算加思考预留，且不超过配置的单次输出上限。 */
 function outputBudgetOf(contentRequested: number, cap: number, headroom: number, explicitCap: boolean): OutputBudget {
   // 至少给正文留 1 个 token：思考预留不能把硬顶吃空
   const reasoningTokens = Math.min(headroom, Math.max(0, cap - 1));
@@ -204,7 +204,7 @@ export class OpenAICompatibleProvider implements LlmProvider {
       if (budget.explicitCap) {
         return new Error(`${head}当前上限 ${String(budget.cap)} 已用满（配置里的「单次最大输出」），其中思考预留 ${String(budget.reasoningTokens)}、正文可用 ${String(budget.contentTokens)}；调大 TUTOR_LLM_REASONING_HEADROOM 不会增大上限，请调大配置里的「单次最大输出」，或改用非推理模型。`);
       }
-      // 缺省硬顶是「正文缺省 + 思考预留」之和：调 headroom 只抬高上限里的思考那份，正文恒为正文缺省
+      // 默认输出上限等于默认正文预算加思考预留；调整 headroom 只会增加思考预留，正文预算不变。
       return new Error(`${head}当前上限 ${String(budget.cap)} 已用满：缺省硬顶 = 正文缺省 ${String(DEFAULT_MAX_TOKENS)} + 思考预留 ${String(budget.reasoningTokens)}，正文可用 ${String(budget.contentTokens)}；调大 TUTOR_LLM_REASONING_HEADROOM 只增大思考份、不会扩大正文，请在模型配置里填「单次最大输出」，或改用非推理模型。`);
     }
     return new Error(`${head}当前余量 TUTOR_LLM_REASONING_HEADROOM=${String(budget.reasoningTokens)}——必要时调大它，或改用非推理模型。`);

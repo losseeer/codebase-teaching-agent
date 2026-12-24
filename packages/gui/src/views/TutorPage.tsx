@@ -124,11 +124,11 @@ export function TutorPage({ workspace, chat: t, visible }: { workspace: Workspac
   const appliedLink = useRef("");
   useEffect(() => {
     if (!linkedFile) return;
-    // 只认一次：否则每帧都会把教学域拽回 URL 里的文件，切换会话会被纠偏 effect 弹回
+    // 每个 URL 文件定位只处理一次，避免后续渲染重复把教学域切换回该文件。
     const key = `${linkedFile}:${String(linkedLine)}`;
     if (appliedLink.current === key) return;
     appliedLink.current = key;
-    // loadSource 自己按路径去重标签：已经开着就只是切过去并定位到那一行
+    // loadSource 会按路径去重标签页：文件已打开时只切换过去并定位到指定行。
     void loadSource(linkedFile, linkedLine, { toast: false, trigger: "manual" });
   }, [linkedFile, linkedLine, loadSource]);
   useModalLayer(() => setPaletteOpen(false), paletteOpen);

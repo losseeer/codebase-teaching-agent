@@ -81,7 +81,7 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
     }
   };
 
-  /** 改名只传 id + name；另存为则抓当前连接存一条新的。 */
+  /** 改名只提交 id 与 name；另存为会把当前连接的表单内容保存为新配置。 */
   const commitNaming = async (): Promise<void> => {
     const name = draftName.trim();
     const activeId = profiles?.activeId;
@@ -139,8 +139,8 @@ export function LlmSettingsControl({ variant = "pill", open: controlledOpen, onO
       .then((next) => {
         setLlm(next);
         setRejected(null);
-        // 同时落进当前这套配置：只写运行时会让人以为改的是配置，一切换就没了，
-        // 反过来某次「另存为配置」还会把混合态存成新配置。
+        // 同时写进当前配置：只改运行时设置会让人以为改了配置；
+        // 「另存为配置」也可能把这种混合状态存成新配置。
         const toProfile = {
           ...(partial.provider ? { provider: partial.provider } : {}),
           ...(partial.model !== undefined ? { model: partial.model } : {}),
@@ -517,7 +517,7 @@ function SelectSetting({ label, value, options, disabled, hint, note, ariaLabel,
 /** API Key 只写项：引擎从不回显明文；留空提交 = 不改动，清除只走 ✕ 按钮。 */
 function SecretSetting({ saved, placeholder, disabled, onSave, onClear }: { saved: string; placeholder: string; disabled: boolean; onSave: (key: string) => void; onClear: () => void }): ReactElement {
   const [draft, setDraft] = useState("");
-  // 显式保存：失焦不写，避免「想点测试却先触发保存/关窗」
+  // 失焦不写入，避免用户想点击「测试」时先触发保存或关闭弹窗。
   const commit = (): void => { if (draft.trim()) { onSave(draft.trim()); setDraft(""); } };
   return (
     <div className="field">

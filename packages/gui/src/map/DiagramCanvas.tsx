@@ -218,7 +218,7 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
     setFlash(arrived);
     const timer = window.setTimeout(() => setFlash([]), 2400);
     return () => window.clearTimeout(timer);
-    // structure 由三个计数派生，即本效应的输入
+    // structure 是节点/边/分组数量的拼接，用作下面 effect 的依赖键。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram?.id, structure]);
 
@@ -349,7 +349,7 @@ export function DiagramCanvas({ diagram, warnings, saveState, saveError, loading
   };
 
   const versionItems: MenuItem[] = (diagram?.versions ?? []).map((version, index) => {
-    // 版本数组最后一项通常是当前内容，但拖过位置之后就不再相等——按内容比，别按位置猜。
+    // 通常最后一版就是当前内容，但拖动节点后 body 会变化；判断是否是当前版应比较内容，而不是只看位置。
     const current = diagram ? JSON.stringify(version.body) === JSON.stringify(diagram.body) : false;
     return {
       key: version.at ?? String(index),
@@ -573,7 +573,7 @@ function centerAnchor(element: HTMLDivElement | null): { x: number; y: number } 
   return { x: element.clientWidth / 2, y: element.clientHeight / 2 };
 }
 
-/** 拖动位移只活在画布本地，松手才交外层落盘。 */
+/** 拖动中的位移只保存在画布本地状态，松手后才提交给外层保存。 */
 function withDragOffsets(body: DiagramBody | null, dragging: DragState | null): DiagramBody | null {
   if (!body) return null;
   if (!dragging || dragging.dx === undefined || dragging.dy === undefined) return body;
@@ -601,7 +601,7 @@ function withDragOffsets(body: DiagramBody | null, dragging: DragState | null): 
   return body;
 }
 
-/** synced 与 saved 都表示画布与盘上一致，共用 ✓。 */
+/** synced 与 saved 都表示画布与已保存版本一致，共用 ✓ 标记。 */
 const SAVE_LABEL: Record<SaveState, string> = {
   synced: "✓ 已保存",
   queued: "位置待存",

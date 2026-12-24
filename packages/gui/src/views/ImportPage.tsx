@@ -18,7 +18,7 @@ import { PageTopbar } from "./WorkspaceChrome";
 interface Props {
   onImported: (workspace: Workspace) => void;
   workspace: Workspace | null;
-  /** 已导入仓库清单（App 持有，这一页不再拉一次同份清单） */
+  /** 已导入仓库清单；由 App 统一持有，本页只读取。 */
   catalog: RepositoryCatalogEntry[];
   /** 切到清单里的另一个仓（挂载成功由 App 负责换工作区并跳转） */
   onSwitchRepository: (repositoryId: string) => void;
@@ -52,10 +52,10 @@ export function ImportPage({ onImported, workspace, catalog, onSwitchRepository,
   const gateNotice = catalog.find((item) => item.budgetGateNotice)?.budgetGateNotice;
   /** 工作区切换只记一次：完成态会被轮询与广播重复渲染。 */
   const switchLogged = useRef(false);
-  /** 本次是回读恢复：不重复切工作区、不重复记日志。 */
+  /** 当前记录来自启动时恢复的导入任务：不重复切换工作区、重复写日志。 */
   const restoredJob = useRef(false);
 
-  // 挂载时回读上次未结束的导入；无法读取任务要明确说明，不静默清空进度
+  // 挂载时恢复上次未结束的导入任务；读取失败要及时提示，不能静默清空进度。
   useEffect(() => {
     const stored = readActiveImportJob();
     if (!stored) return;

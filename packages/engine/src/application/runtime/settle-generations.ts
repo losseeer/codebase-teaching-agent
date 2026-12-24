@@ -84,7 +84,7 @@ export function settleOrphanedGenerations(audit: AuditLine, repositoryId: string
     settled += 1;
   }
 
-  // 修复前的出题没有开始事件：按轨迹里出现过模型回复、但整组没有任何终态来收口。
+  // 旧记录可能缺少开始事件：若出现过模型回复、整组又没有任何终态事件，按已中断处理。
   const byTrace = new Map<string, JournalEvent[]>();
   const firstReply = new Map<string, JournalEvent>();
   for (const event of events) {
