@@ -8,7 +8,7 @@
 
 [中文](README.md) ｜ English
 
-A local-first code learning assistant: give it a repository path, and it turns the repository into structure it can explain before answering questions about it.
+For reading a local repository: it maps the directory layout, dependencies, and call relations first, then explains the code and answers questions about it.
 
 ## Contents
 
@@ -88,8 +88,6 @@ Local models need no API key — configure the compatible endpoint for your prov
 
 - **Analyzed repository `.tutor/`**: index, dependency graph, summaries, static facts, question bank, diagrams, and `journal.jsonl`. This is product data that travels with the repository; removing an address-book entry does not delete it.
 - **Tool data directory**: profile, model configs, skills, work log, and model-call log — not part of the analyzed repository.
-
-Source code is never uploaded, and the tool never commits or pushes changes for you.
 
 ## Development
 
