@@ -319,7 +319,7 @@ const REPAIR_INSTRUCTION = [
   "参考解必须让全部测试通过，下发件必须至少有一条测试失败；不得删除、跳过或放宽断言来迁就参考解。"
 ].join("\n");
 
-/** 出题工具循环上限：硬上限 25 轮、软预算 15 轮；unit/reference 策略沿用默认 100 轮。 */
+/** 出题工具循环上限：硬上限 25 轮、软预算 15 轮。 */
 export const UNIT_HARD_ROUNDS = 25;
 export const UNIT_SOFT_ROUNDS = 15;
 
