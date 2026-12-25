@@ -274,7 +274,7 @@ export class ExerciseService {
 
   /**
     主题落点判定：在调用付费模型之前执行，覆盖所有题型。
-    出厂技能缺失或考点表无法解析时返回拒绝，不会静默跳过判定。
+    出厂技能缺失时返回拒绝；考点表无法解析时记录日志并跳过判定，不阻断出题。
   */
   private judgeTheme(repository: PracticeRepository, theme: string, faces: ExerciseFaces): JudgeResult | undefined {
     if (!faces.skills) return undefined;
