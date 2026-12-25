@@ -70,7 +70,7 @@ export type ChatScope = z.infer<typeof chatScopeSchema>;
 
 export const THREAD_TITLE_CHARS = 5;
 
-/** 用第一句话按码点截断作为标题；连续空白合并，空输入返回空字符串。 */
+/** 连续空白合并后按码点取前 THREAD_TITLE_CHARS 个字符作为标题；空输入返回空字符串。 */
 export function threadTitleFromQuestion(question: string): string {
   const line = question.replace(/\s+/g, " ").trim();
   return [...line].slice(0, THREAD_TITLE_CHARS).join("");
