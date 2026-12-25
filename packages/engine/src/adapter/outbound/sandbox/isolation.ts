@@ -204,8 +204,8 @@ export async function probeIsolation(): Promise<IsolationStatus> {
   const spillRun = await runRaw({ maxOutputBytes: 4_096, timeoutMs: 4_000, language: "typescript", entry: "spill.ts", files: [{ path: "spill.ts", contents: 'for (let i = 0; i < 40_000; i += 1) console.log("x".repeat(64));\n' }] });
   push("output-cap", spillRun.truncated && !spillRun.timedOut, "not-run", `truncated=${spillRun.truncated} bytes=${spillRun.stdout.length} timedOut=${spillRun.timedOut}`);
 
-  // 该探测正常情况下应在 0.5s 内退出。
-  // 第一次超时后放宽一次预算，仍超时才判定失败。
+  // 该探测正常情况下应在 0.5s 内退出；机器繁忙时可能被墙钟误杀，并不代表内存上限失守。
+  // 第一次超时后放宽一次预算，仍超时才判定失败（不放行，保持 fail-closed）。
   const memoryCanary = (timeoutMs: number) => runRaw({ memoryMb: 32, timeoutMs, language: "typescript", entry: "mem.ts", files: [{ path: "mem.ts", contents: 'const buckets = [];\nwhile (true) buckets.push("x".repeat(1 << 20));\n' }] });
   let memoryRun = await memoryCanary(4_000);
   if (memoryRun.timedOut) memoryRun = await memoryCanary(15_000);

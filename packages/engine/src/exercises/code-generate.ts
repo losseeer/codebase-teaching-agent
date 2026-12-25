@@ -453,7 +453,6 @@ async function generateWithRepair(input: {
   }
 }
 
-/** 引擎侧对 patch_edit 的额外要求：`solution` 必须逐字含仓里那段真实现。 */
 /**
   去注释：状态机处理多行块注释，并保护字符串里的 `//`、`#`（正则做法会把 `"https://x"` 切坏，
   也会让多行 JSDoc 留下来变成「有效行」，导致删注释被误判成整份重写）。
@@ -522,6 +521,7 @@ export function tooFarFromSolution(proposal: CodeProposal): boolean {
   return changedLines(given, solution) > allowed;
 }
 
+/** 引擎侧对 patch_edit 的额外要求：`solution` 必须逐字含仓里那段真实现。 */
 function solutionMatchesSource(proposal: CodeProposal, body: string): boolean {
   const needle = body.trim().replace(/\s+/g, " ");
   if (!needle) return false;
@@ -612,7 +612,6 @@ function recordUnitExamNotes(
   }, { traceId: null });
 }
 
-/** 每次生成调用结束后解析提案形状、按模式校验，并在沙箱中运行两次自证。 */
 /** 回退重出时题面已经定稿（做过落点判定、三节齐全），引擎直接拼回，不给模型改写的机会。 */
 export function applyFrozenPrompt(parsed: Record<string, unknown>, frozen?: { title: string; prompt: string; defect: string }): void {
   if (!frozen) return;
@@ -621,6 +620,7 @@ export function applyFrozenPrompt(parsed: Record<string, unknown>, frozen?: { ti
   parsed.defect = frozen.defect;
 }
 
+/** 每次生成调用结束后解析提案形状、按模式校验，并在沙箱中运行两次自证。 */
 export async function finishProposal(
   response: { text: string; usage?: LlmUsage; skillReads: SkillReadRecord[]; fileReads: FileReadRecord[] },
   context: {
