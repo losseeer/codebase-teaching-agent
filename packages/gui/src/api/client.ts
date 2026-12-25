@@ -133,9 +133,8 @@ export interface ThinkingCapabilityInfo {
   efforts: Exclude<ThinkingEffort, "auto">[];
 }
 
-/** 引擎读取 .env 后一次性下发的运行时配置。 */
-export /** 协议给的默认值（不是环境变量，也不是用户配置）。 */
-interface LlmProtocolDefaults {
+/** 表单占位符展示的默认值，由协议默认值、环境变量与当前配置共同决定。 */
+export interface LlmProtocolDefaults {
   baseUrl: string;
   timeoutMs: number;
   /** 生效的上下文窗口（token）：占位符直接显示这个数。 */
