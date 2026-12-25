@@ -52,7 +52,7 @@ export function ImportPage({ onImported, workspace, catalog, onSwitchRepository,
   const gateNotice = catalog.find((item) => item.budgetGateNotice)?.budgetGateNotice;
   /** 工作区切换只记一次：完成态会被轮询与广播重复渲染。 */
   const switchLogged = useRef(false);
-  /** 当前记录来自启动时恢复的导入任务：不重复切换工作区、重复写日志。 */
+  /** 当前记录来自启动时恢复的导入任务：不重复切换工作区、不重复写日志。 */
   const restoredJob = useRef(false);
 
   // 挂载时恢复上次未结束的导入任务；读取失败要及时提示，不能静默清空进度。
